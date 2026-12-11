@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloud Lab — Computer Animation, Lecture 7</title>
+<meta name="claude:search" content="A ray-marched volumetric cloud lab: shape from Perlin-Worley noise, phase functions such as Henyey-Greenstein, Beer-Lambert transmittance and multiple scattering, with presets for cumulus, storm and cirrus.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#1d2126; --panel:#262b31; --panel2:#2e343b; --line:#3a414a; --txt:#e6e8eb; --mut:#9aa3ad; --or:#E87D0D; --bl:#4f8fd8; --gn:#5aa832; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.35 Calibri, Carlito, "Segoe UI", Arial, sans-serif; overflow:hidden; }
+  #panel { position:absolute; left:0; top:0; bottom:0; width:290px; background:var(--panel); border-right:1px solid var(--line); padding:14px 16px; overflow-y:auto; }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--mut); font-size:12.5px; margin-bottom:12px; }
+  h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:16px 0 6px; border-top:1px solid var(--line); padding-top:10px; }
+  label { display:block; margin:7px 0 2px; font-size:13px; }
+  select, button { width:100%; background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:5px 6px; font:inherit; }
+  button { cursor:pointer; margin-top:4px; } button:hover { border-color:var(--or); }
+  .row { display:flex; gap:6px; } .row button { flex:1; }
+  input[type=range] { width:100%; } .or input[type=range] { accent-color:var(--or); } .gn input[type=range] { accent-color:var(--gn); } .bl input[type=range] { accent-color:var(--bl); }
+  .val { float:right; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .chk { display:flex; align-items:center; gap:6px; margin:6px 0; font-size:13px; } .chk input { margin:0; }
+  .seg { display:flex; } .seg button { border-radius:0; margin:0; font-size:12.5px; padding:5px 2px; } .seg button.on { background:var(--or); color:#111; border-color:var(--or); }
+  .seg button:first-child { border-radius:4px 0 0 4px; } .seg button:last-child { border-radius:0 4px 4px 0; }
+  #c { position:absolute; left:290px; top:0; width:calc(100% - 290px); height:100%; display:block; image-rendering:auto; }
+  #hud { position:absolute; left:306px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:9px 12px; max-width:560px; pointer-events:none; }
+  #hud b { color:var(--or); } #hud .f { font-family:Consolas, "DejaVu Sans Mono", monospace; font-size:12.5px; margin-top:4px; white-space:pre-wrap; } #hud .m { color:var(--mut); font-size:12px; margin-top:4px; }
+  #phbox { position:absolute; right:12px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  #phbox .t { font-size:12px; color:var(--mut); margin-bottom:2px; }
+  #busy { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:rgba(20,23,27,.9); padding:12px 18px; border-radius:6px; border:1px solid var(--line); }
+  #legend { position:absolute; left:306px; bottom:10px; color:var(--mut); font-size:12px; pointer-events:none; text-shadow:0 1px 2px #000; }
+  .note { color:var(--mut); font-size:12px; margin-top:8px; }
+  #hud .eq { margin-top:6px; font-size:14.5px; } #hud .eq .lbl { color:var(--mut); font-size:11.5px; display:block; margin-bottom:1px; }
+  #hud .katex { color:var(--txt); } #hud .katex-display { margin:2px 0; text-align:left; } #hud .katex-display > .katex { text-align:left; }
+  #hud .plain { font-family:Consolas, "DejaVu Sans Mono", monospace; font-size:12.5px; white-space:pre-wrap; }
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" onload="window.__katexReady && window.__katexReady()"></script>
+</head>
+<body>
+<div id="panel">
+  <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Cloud Lab</h1>
+  <div class="sub">Shape + phase function + light transport, ray-marched in your browser</div>
+
+  <h2>Presets</h2>
+  <div class="row"><button data-p="cumulus">Cumulus</button><button data-p="silver">Silver lining</button><button data-p="storm">Storm</button></div>
+  <div class="row"><button data-p="stratus">Stratus</button><button data-p="cirrus">Cirrus</button><button data-p="single">1 bounce</button></div>
+
+  <h2>1 · Shape: density field ρ(x)</h2>
+  <select id="type"><option value="0">Cumulus (flat base, domed top)</option><option value="1">Cumulonimbus (tall)</option><option value="2">Stratus (thin layer)</option><option value="3">Cirrus (high, stretched)</option></select>
+  <div class="or">
+    <label>Coverage <span class="val" id="covv"></span></label><input id="cov" type="range" min="0" max="1" step="0.01" value="0.5">
+    <label>Shape scale <span class="val" id="scav"></span></label><input id="sca" type="range" min="0.2" max="3" step="0.01" value="1">
+    <label>Worley billows <span class="val" id="worv"></span></label><input id="wor" type="range" min="0" max="1" step="0.01" value="0.8">
+    <label>Detail erosion <span class="val" id="erov"></span></label><input id="ero" type="range" min="0" max="1" step="0.01" value="0.35">
+    <label>Wind (animate) <span class="val" id="windv"></span></label><input id="wind" type="range" min="0" max="1" step="0.01" value="0.15">
+  </div>
+
+  <h2>2 · Phase function</h2>
+  <select id="phase"><option value="0">Isotropic</option><option value="1">Henyey–Greenstein (g)</option><option value="2">Two-lobe HG (≈ Mie, droplets)</option><option value="3">Rayleigh (air, for comparison)</option></select>
+  <div class="gn"><label>Anisotropy g <span class="val" id="gv"></span></label><input id="g" type="range" min="-0.9" max="0.95" step="0.01" value="0.8"></div>
+
+  <h2>3 · Light transport</h2>
+  <div class="gn">
+    <label>Extinction σ (density scale) <span class="val" id="sigv"></span></label><input id="sig" type="range" min="1" max="80" step="0.5" value="25">
+    <label>Albedo (scattering / extinction) <span class="val" id="albv"></span></label><input id="alb" type="range" min="0.5" max="1" step="0.005" value="0.99">
+    <label>Scattering orders <span class="val" id="msv"></span></label><input id="ms" type="range" min="1" max="8" step="1" value="6">
+    <label>Sky (ambient) light <span class="val" id="ambv"></span></label><input id="amb" type="range" min="0" max="1" step="0.01" value="0.45">
+  </div>
+  <div class="chk"><input type="checkbox" id="powder"><span>'powder' darkening (Schneider 2015)</span></div>
+  <label>Sun azimuth <span class="val" id="azv"></span></label><input id="az" type="range" min="0" max="360" step="1" value="40">
+  <label>Sun elevation <span class="val" id="elv"></span></label><input id="el" type="range" min="2" max="88" step="1" value="35">
+
+  <h2>Ray marching (numerical)</h2>
+  <div class="bl">
+    <label>View steps <span class="val" id="stv"></span></label><input id="st" type="range" min="8" max="192" step="4" value="72">
+    <label>Light steps <span class="val" id="lsv"></span></label><input id="ls" type="range" min="1" max="12" step="1" value="6">
+    <label>Resolution <span class="val" id="resv"></span></label><input id="res" type="range" min="0.25" max="1" step="0.05" value="0.5">
+  </div>
+  <div class="chk"><input type="checkbox" id="jit" checked><span>jitter the start (banding → noise)</span></div>
+
+  <h2>View</h2>
+  <div class="chk"><input type="checkbox" id="showf" checked><span>show the formulas</span></div>
+  <div class="seg" id="viewseg"><button data-v="0" class="on">Render</button><button data-v="1">Density ρ</button><button data-v="2">Transmittance</button></div>
+  <div class="note">Drag = orbit the camera · wheel = zoom. Orange: the shape (modelling). Green: physics (phase, transport). Blue: numerical cost. Put the sun behind the cloud (azimuth ≈ 220°, elevation 10°) and raise g to see the silver lining; set Scattering orders to 1 to see why one bounce is not enough.</div>
+</div>
+<canvas id="c"></canvas>
+<div id="hud"><b id="hn"></b><div id="hf"></div><div class="m" id="hm"></div></div>
+<div id="phbox"><div class="t">phase function p(θ) — light comes from the left</div><canvas id="ph" width="220" height="150"></canvas></div>
+<div id="busy">generating 3D noise textures…</div>
+<div id="legend">Perlin–Worley base noise + Worley detail, 64³ tileable 3D textures (Schneider 2015)</div>
+
+<script>
+// =====================================================================================
+// 1. tileable 3D noise textures, built once on the CPU (like Schneider's Nubis)
+// =====================================================================================
+const N = 64;
+function rand3(i, j, k, s) { let h = (i * 374761393 + j * 668265263 + k * 2147483647 + s * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function perlinTile(x, y, z, P) {        // periodic gradient noise, period P cells
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+  const f = t => t * t * t * (t * (t * 6 - 15) + 10); const u = f(xf), v = f(yf), w = f(zf);
+  let r = 0;
+  for (let c = 0; c < 8; c++) { const dx = c & 1, dy = (c >> 1) & 1, dz = (c >> 2) & 1;
+    const a = ((xi + dx) % P + P) % P, b = ((yi + dy) % P + P) % P, d = ((zi + dz) % P + P) % P;
+    const th = rand3(a, b, d, 1) * 6.2831853, ph = Math.acos(2 * rand3(a, b, d, 2) - 1);
+    const gx = Math.sin(ph) * Math.cos(th), gy = Math.sin(ph) * Math.sin(th), gz = Math.cos(ph);
+    const dot = gx * (xf - dx) + gy * (yf - dy) + gz * (zf - dz);
+    r += dot * (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w); }
+  return r;                               // ~[-0.9, 0.9]
+}
+function worleyTile(x, y, z, C, seed) {  // 1 - F1, periodic with C cells
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z); let d1 = 9;
+  for (let k = -1; k <= 1; k++) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+    const a = xi + i, b = yi + j, c = zi + k, A = ((a % C) + C) % C, B = ((b % C) + C) % C, Cc = ((c % C) + C) % C;
+    const px = a + rand3(A, B, Cc, seed), py = b + rand3(A, B, Cc, seed + 7), pz = c + rand3(A, B, Cc, seed + 13);
+    const d = (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2; if (d < d1) d1 = d; }
+  return Math.max(0, 1 - Math.sqrt(d1));
+}
+const remap = (v, a, b, c, d) => c + (v - a) / (b - a) * (d - c);
+function buildNoise() {
+  const data = new Uint8Array(N * N * N * 4);
+  for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N, w = z / N;
+    let p = 0, a = 1, fr = 4, nrm = 0;
+    for (let o = 0; o < 4; o++) { p += a * perlinTile(u * fr, v * fr, w * fr, fr); nrm += a; a *= 0.5; fr *= 2; }
+    p = Math.min(1, Math.max(0, 0.5 + 0.75 * p / nrm));
+    const w1 = worleyTile(u * 4, v * 4, w * 4, 4, 11), w2 = worleyTile(u * 8, v * 8, w * 8, 8, 23), w3 = worleyTile(u * 16, v * 16, w * 16, 16, 37);
+    const wf = w1 * 0.625 + w2 * 0.25 + w3 * 0.125;
+    const pw = Math.min(1, Math.max(0, remap(p, 0, 1, wf - 1, 1)));          // Perlin–Worley
+    const d1 = worleyTile(u * 8, v * 8, w * 8, 8, 51), d2 = worleyTile(u * 16, v * 16, w * 16, 16, 61), d3 = worleyTile(u * 32, v * 32, w * 32, 32, 71);
+    const det = d1 * 0.625 + d2 * 0.25 + d3 * 0.125;
+    const q = 4 * (x + N * (y + N * z));
+    data[q] = pw * 255; data[q + 1] = det * 255; data[q + 2] = p * 255; data[q + 3] = wf * 255;
+  }
+  for (let ch = 0; ch < 4; ch++) {                          // stretch every channel to the full [0, 1] range
+    let mn = 255, mx = 0; for (let i = ch; i < data.length; i += 4) { mn = Math.min(mn, data[i]); mx = Math.max(mx, data[i]); }
+    for (let i = ch; i < data.length; i += 4) data[i] = (data[i] - mn) / Math.max(1, mx - mn) * 255;
+  }
+  return data;
+}
+
+// =====================================================================================
+// 2. the ray marcher
+// =====================================================================================
+const cv = document.getElementById('c'); const gl = cv.getContext('webgl2', { antialias:false, preserveDrawingBuffer:true });
+const VS = `#version 300 es
+in vec2 p; out vec2 vP; void main(){ vP = p; gl_Position = vec4(p, 0.0, 1.0); }`;
+const FS = `#version 300 es
+precision highp float; precision highp sampler3D;
+in vec2 vP; out vec4 o;
+uniform sampler3D noiseTex; uniform vec2 res; uniform vec3 camPos, camFw, camRt, camUp, sunDir;
+uniform int ctype, phaseMode, msOrders, viewMode, steps, lsteps, powder, jitter;
+uniform float coverage, shapeScale, worley, erosion, g, sigma, albedo, ambient, time, frame;
+const vec3 BMIN = vec3(-3.0, 0.0, -3.0), BMAX = vec3(3.0, 2.0, 3.0);
+const float PI = 3.14159265;
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float rmap(float v, float a, float b, float c, float d) { return c + (v - a) / (b - a) * (d - c); }
+// layer [bottom, top] in box height and horizontal stretching, per cloud type
+vec2 layer() { return ctype == 0 ? vec2(0.3, 1.45) : ctype == 1 ? vec2(0.2, 1.95) : ctype == 2 ? vec2(0.45, 0.75) : vec2(1.65, 1.95); }
+float heightGrad(float h) {                 // h in [0,1] within the layer
+  if (ctype == 0) return smoothstep(0.0, 0.07, h) * smoothstep(1.0, 0.45, h);   // flat base, rounded top
+  if (ctype == 1) return smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.8, h);
+  if (ctype == 2) return smoothstep(0.0, 0.25, h) * smoothstep(1.0, 0.6, h);
+  return smoothstep(0.0, 0.4, h) * smoothstep(1.0, 0.5, h);
+}
+float density(vec3 p, bool cheap) {
+  vec2 L = layer(); float h = (p.y - L.x) / (L.y - L.x);
+  if (h < 0.0 || h > 1.0) return 0.0;
+  vec3 wind = vec3(1.0, 0.0, 0.3) * time;
+  vec3 q = p + wind;
+  vec3 st = ctype == 3 ? vec3(0.25, 1.0, 1.0) : ctype == 2 ? vec3(0.6, 1.0, 0.6) : vec3(1.0);   // stretch cirrus / stratus
+  vec4 n = texture(noiseTex, q * st * 0.11 * shapeScale);
+  float base = mix(n.b, n.r, worley);                     // Perlin fBm  →  Perlin–Worley (billows)
+  float fade = smoothstep(2.95, 1.7, length(p.xz));          // round cloud field: no walls at the box sides
+  base *= heightGrad(h) * fade;
+  float cov = coverage * (ctype == 1 ? 1.15 : 1.0);
+  base = clamp(rmap(base, 1.0 - cov, 1.0, 0.0, 1.0), 0.0, 1.0) * fade;   // coverage threshold
+  if (base <= 0.0) return 0.0;
+  if (!cheap && erosion > 0.0) {
+    float det = texture(noiseTex, (q + wind * 0.5) * 0.55 * shapeScale * (ctype == 3 ? vec3(0.4, 1, 1) : vec3(1))).g;
+    det = mix(det, 1.0 - det, clamp(h * 3.0, 0.0, 1.0));  // wispy at the base, billowy higher up
+    base = clamp(rmap(base, det * erosion, 1.0, 0.0, 1.0), 0.0, 1.0);
+  }
+  return base;
+}
+float hg(float c, float gg) { float d = 1.0 + gg * gg - 2.0 * gg * c; return (1.0 - gg * gg) / (4.0 * PI * d * sqrt(d)); }
+float phase(float c, float gg) {
+  if (phaseMode == 0) return 1.0 / (4.0 * PI);
+  if (phaseMode == 1) return hg(c, gg);
+  if (phaseMode == 2) return mix(hg(c, -0.3), hg(c, gg), 0.8);          // forward peak + back lobe
+  return 3.0 / (16.0 * PI) * (1.0 + c * c);
+}
+vec2 box(vec3 ro, vec3 rd) { vec3 inv = 1.0 / rd, t0 = (BMIN - ro) * inv, t1 = (BMAX - ro) * inv;
+  vec3 a = min(t0, t1), b = max(t0, t1); return vec2(max(max(a.x, a.y), a.z), min(min(b.x, b.y), b.z)); }
+vec3 sky(vec3 rd) {
+  float t = clamp(rd.y, -0.2, 1.0);
+  vec3 c = mix(vec3(0.62, 0.72, 0.85), vec3(0.24, 0.42, 0.74), pow(max(t, 0.0), 0.6));
+  if (rd.y < 0.0) c = mix(vec3(0.30, 0.31, 0.30), vec3(0.62, 0.70, 0.80), exp(rd.y * 12.0));
+  float s = max(dot(rd, sunDir), 0.0);
+  c += vec3(1.0, 0.9, 0.7) * (pow(s, 900.0) * 20.0 + pow(s, 12.0) * 0.25);
+  return c;
+}
+float lightDepth(vec3 p) {                    // optical depth towards the sun
+  vec2 tb = box(p, sunDir); float tmax = min(max(tb.y, 0.0), 2.5);
+  float ds = tmax / float(lsteps), tau = 0.0;
+  for (int i = 0; i < 12; i++) { if (i >= lsteps) break;
+    tau += density(p + sunDir * (float(i) + 0.5) * ds, i > 2) * sigma * ds; }
+  return tau;
+}
+void main() {
+  vec2 uv = vP * vec2(res.x / res.y, 1.0);
+  vec3 rd = normalize(camFw * 1.6 + camRt * uv.x + camUp * uv.y);
+  vec3 bg = sky(rd);
+  if (viewMode == 1) {                         // vertical density slice through z = 0
+    vec2 q = (vP * 0.5 + 0.5); vec3 p = vec3(mix(BMIN.x, BMAX.x, q.x), q.y * 2.2 - 0.1, 0.0);
+    float d = density(p, false);
+    vec3 c = d > 0.0 ? mix(vec3(0.15, 0.2, 0.5), vec3(1.0, 0.85, 0.3), sqrt(d)) * (0.3 + 0.7 * sqrt(d)) : vec3(0.08, 0.09, 0.1);
+    vec2 L = layer(); if (abs(p.y - L.x) < 0.004 || abs(p.y - L.y) < 0.004) c = vec3(0.91, 0.49, 0.05);
+    if (p.y < 0.0) c = vec3(0.18);
+    o = vec4(c, 1.0); return;
+  }
+  vec2 tb = box(camPos, rd); tb.x = max(tb.x, 0.0);
+  vec3 col = bg; float T = 1.0; vec3 L = vec3(0.0);
+  if (tb.y > tb.x) {
+    float dt = (tb.y - tb.x) / float(steps);
+    float t = tb.x + dt * (jitter == 1 ? hash(gl_FragCoord.xy + frame * 17.0) : 0.5);
+    float cosT = dot(rd, sunDir);
+    vec3 sunCol = vec3(1.0, 0.95, 0.86) * 14.0, skyCol = vec3(0.55, 0.68, 0.9);
+    for (int i = 0; i < 192; i++) {
+      if (i >= steps || T < 0.01) break;
+      vec3 p = camPos + rd * t;
+      float d = density(p, false);
+      if (d > 0.0) {
+        float st = d * sigma, ss = st * albedo;
+        float tau = lightDepth(p);
+        // multiple scattering approximation (Wrenninge 2013 / Hillaire 2016): each order is
+        // a softer copy: less extinction (b^n), less anisotropy (c^n), less energy (a^n)
+        vec3 S = vec3(0.0); float a = 1.0, b = 1.0, c = 1.0;
+        for (int n = 0; n < 8; n++) { if (n >= msOrders) break;
+          S += a * sunCol * exp(-tau * b) * phase(cosT, g * c); a *= 0.5; b *= 0.45; c *= 0.5; }
+        if (powder == 1) S *= 1.0 - exp(-2.0 * st * 0.25 - 0.0) * 0.85;
+        vec2 Ly = layer(); float hf = clamp((p.y - Ly.x) / (Ly.y - Ly.x), 0.0, 1.0);
+        S += skyCol * ambient * (0.25 + 0.75 * hf) * 1.2;                 // sky light, darker at the base
+        vec3 Sc = S * ss;
+        float tr = exp(-st * dt);
+        L += T * (Sc - Sc * tr) / max(st, 1e-5);                          // energy-conserving integration
+        T *= tr;
+      }
+      t += dt;
+    }
+    col = viewMode == 2 ? vec3(T) : L + T * bg;
+  }
+  col = col / (1.0 + col * 0.35);                                        // gentle tone map
+  o = vec4(pow(col, vec3(1.0 / 1.15)), 1.0);
+}`;
+function sh(t, s) { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; }
+const prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+const U = n => gl.getUniformLocation(prog, n);
+
+// =====================================================================================
+// 3. state, UI, phase plot
+// =====================================================================================
+const S = { type: 0, cov: 0.5, sca: 1, wor: 0.8, ero: 0.35, wind: 0.15, phase: 2, g: 0.8, sig: 25, alb: 0.99, ms: 6, amb: 0.45, powder: false,
+            az: 40, el: 35, st: 72, ls: 6, res: 0.5, jit: true, view: 0, cam: { az: -0.5, el: 0.04, dist: 6.0 } };
+const $ = id => document.getElementById(id);
+const PH = ['isotropic', 'Henyey–Greenstein', 'two-lobe HG (≈ Mie)', 'Rayleigh'];
+function hgJ(c, g) { const d = 1 + g * g - 2 * g * c; return (1 - g * g) / (4 * Math.PI * d * Math.sqrt(d)); }
+function phaseJ(c) { if (S.phase === 0) return 1 / (4 * Math.PI); if (S.phase === 1) return hgJ(c, S.g);
+  if (S.phase === 2) return 0.2 * hgJ(c, -0.3) + 0.8 * hgJ(c, S.g); return 3 / (16 * Math.PI) * (1 + c * c); }
+function drawPhase() {
+  const c = $('ph'), x = c.getContext('2d'), W = c.width, H = c.height, cx = W / 2, cy = H / 2;
+  x.clearRect(0, 0, W, H);
+  x.strokeStyle = '#3a414a'; x.beginPath(); x.moveTo(8, cy); x.lineTo(W - 8, cy); x.stroke();
+  x.strokeStyle = '#9aa3ad'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(10, cy); x.lineTo(cx - 8, cy); x.stroke();
+  x.beginPath(); x.moveTo(cx - 8, cy); x.lineTo(cx - 15, cy - 4); x.lineTo(cx - 15, cy + 4); x.fill();
+  let mx = 0; for (let a = 0; a <= 360; a++) mx = Math.max(mx, Math.log(1 + 40 * phaseJ(Math.cos(a * Math.PI / 180))));
+  x.strokeStyle = '#E87D0D'; x.lineWidth = 2; x.beginPath();
+  for (let a = 0; a <= 360; a++) { const th = a * Math.PI / 180, r = Math.log(1 + 40 * phaseJ(Math.cos(th))) / mx * (W / 2 - 14);
+    const px = cx + r * Math.cos(th), py = cy - r * Math.sin(th); a ? x.lineTo(px, py) : x.moveTo(px, py); }
+  x.stroke(); x.fillStyle = '#9aa3ad'; x.font = '11px Calibri, Arial';
+  x.fillText('forward →', W - 62, cy - 6); x.fillText('← back', 10, cy + 14); x.fillText('(log scale)', 8, H - 4);
+}
+// formulas: LaTeX rendered with KaTeX when available, plain text otherwise (offline)
+const EQ = {
+  shape: ['density (shape)', String.raw`\begin{aligned} b(\mathbf{x}) &= \operatorname{remap}\!\big(PW(\mathbf{x})\,G(h),\; 1-c,\; 1\big) \\ \rho(\mathbf{x}) &= \operatorname{remap}\!\big(b(\mathbf{x}),\; e\,W(\mathbf{x}),\; 1\big) \end{aligned}`,
+          'b(x) = remap(PW(x)·G(h), 1 − c, 1)\nρ(x) = remap(b(x), e·W(x), 1)'],
+  beer: ['transmittance (Beer–Lambert)', String.raw`T(s) = \exp\!\Big(-\!\int_0^{s} \sigma\,\rho(\mathbf{x}(t))\,dt\Big)`, 'T(s) = exp(−∫₀ˢ σ ρ(x(t)) dt)'],
+  ms: ['radiance along the view ray', String.raw`L = \int_0^{\infty} T\,\sigma_s\rho\,\Big[\sum_{n=0}^{N-1} a^n L_{\odot}\, e^{-b^n \tau_{\odot}}\, p(\theta;\,k^n g) \;+\; L_{\mathrm{sky}}\Big]\, ds`,
+       'L = ∫ T σₛρ [ Σₙ aⁿ L☉ e^(−bⁿτ☉) p(θ; kⁿg) + L_sky ] ds'],
+  ss: ['radiance along the view ray (single scattering)', String.raw`L = \int_0^{\infty} T\,\sigma_s\rho\; L_{\odot}\, e^{-\tau_{\odot}}\, p(\theta;\, g)\; ds`,
+       'L = ∫ T σₛρ L☉ e^(−τ☉) p(θ; g) ds'],
+};
+const PHEQ = [
+  [String.raw`p(\theta) = \dfrac{1}{4\pi}`, 'p(θ) = 1 / 4π'],
+  [String.raw`p_{HG}(\theta; g) = \dfrac{1-g^2}{4\pi\,(1+g^2-2g\cos\theta)^{3/2}}`, 'p_HG(θ; g) = (1 − g²) / (4π (1 + g² − 2g cos θ)^(3/2))'],
+  [String.raw`p(\theta) = 0.8\,p_{HG}(\theta; g) + 0.2\,p_{HG}(\theta; -0.3)`, 'p(θ) = 0.8 p_HG(θ; g) + 0.2 p_HG(θ; −0.3)'],
+  [String.raw`p_R(\theta) = \dfrac{3}{16\pi}\,(1+\cos^2\theta)`, 'p_R(θ) = 3/(16π) (1 + cos²θ)'],
+];
+function eqHTML(label, tex, plain) {
+  let body;
+  if (window.katex) { try { body = katex.renderToString(tex, { displayMode: true, throwOnError: false }); } catch (e) { body = null; } }
+  if (!body) body = `<div class="plain">${plain}</div>`;
+  return `<div class="eq"><span class="lbl">${label}</span>${body}</div>`;
+}
+function hud() {
+  $('hn').textContent = ['Render', 'Density slice ρ(x) at z = 0 (layer bounds in orange)', 'Transmittance T along the view ray'][S.view];
+  const ph = PHEQ[S.phase];
+  let html = eqHTML(...EQ.shape) + eqHTML(...EQ.beer) + eqHTML(...(S.ms === 1 ? EQ.ss : EQ.ms))
+           + eqHTML(`phase function: ${PH[S.phase]}${S.phase === 1 || S.phase === 2 ? `, g = ${S.g.toFixed(2)}` : ''}`, ph[0], ph[1]);
+  $('hf').innerHTML = html;
+  const px = Math.round(cv.width * cv.height / 1000);
+  $('hm').innerHTML = `c = coverage ${S.cov.toFixed(2)} · e = erosion ${S.ero.toFixed(2)} · σ = ${S.sig.toFixed(1)} · N = ${S.ms} order${S.ms > 1 ? 's' : ''} (a = ½, b = 0.45, k = ½)<br>`
+    + `PW = Perlin–Worley noise, W = Worley detail, G(h) = height profile, τ☉ = optical depth to the sun<br>`
+    + `cost ≈ ${px}k pixels × ${S.st} view steps × (1 + ${S.ls} light steps) density lookups per frame`;
+}
+window.__katexReady = () => { if (typeof S !== 'undefined') hud(); };
+function sync() {
+  for (const k of ['type', 'cov', 'sca', 'wor', 'ero', 'wind', 'phase', 'g', 'sig', 'alb', 'ms', 'amb', 'az', 'el', 'st', 'ls', 'res']) $(k).value = S[k];
+  $('powder').checked = S.powder; $('jit').checked = S.jit;
+  const f = (id, v) => $(id).textContent = v;
+  f('covv', S.cov.toFixed(2)); f('scav', S.sca.toFixed(2)); f('worv', S.wor.toFixed(2)); f('erov', S.ero.toFixed(2)); f('windv', S.wind.toFixed(2));
+  f('gv', S.g.toFixed(2)); f('sigv', S.sig.toFixed(1)); f('albv', S.alb.toFixed(3)); f('msv', S.ms === 1 ? '1 (single)' : S.ms); f('ambv', S.amb.toFixed(2));
+  f('azv', S.az + '°'); f('elv', S.el + '°'); f('stv', S.st); f('lsv', S.ls); f('resv', Math.round(S.res * 100) + ' %');
+  $('g').disabled = !(S.phase === 1 || S.phase === 2);
+  document.querySelectorAll('#viewseg button').forEach(b => b.classList.toggle('on', +b.dataset.v === S.view));
+  resize(); drawPhase(); hud();
+}
+const nums = ['type', 'cov', 'sca', 'wor', 'ero', 'wind', 'phase', 'g', 'sig', 'alb', 'ms', 'amb', 'az', 'el', 'st', 'ls', 'res'];
+nums.forEach(id => $(id).addEventListener('input', e => { S[id] = +e.target.value; sync(); }));
+$('showf').onchange = e => { $('hud').style.display = e.target.checked ? 'block' : 'none'; };
+$('powder').onchange = e => { S.powder = e.target.checked; sync(); }; $('jit').onchange = e => { S.jit = e.target.checked; sync(); };
+document.querySelectorAll('#viewseg button').forEach(b => b.onclick = () => { S.view = +b.dataset.v; sync(); });
+const PRE = {
+  cumulus: { type: 0, cov: 0.5, sca: 1, wor: 0.8, ero: 0.35, phase: 2, g: 0.8, sig: 25, alb: 0.99, ms: 6, amb: 0.45, az: 40, el: 35, powder: false, view: 0, cam: { az: -0.5, el: 0.04, dist: 6.0 } },
+  silver: { type: 0, cov: 0.45, sca: 1, wor: 0.8, ero: 0.35, phase: 2, g: 0.85, sig: 25, alb: 0.99, ms: 6, amb: 0.3, az: 200, el: 9, powder: false, view: 0, cam: { az: -0.5, el: 0.02, dist: 6.0 } },
+  storm:  { type: 1, cov: 0.62, sca: 0.8, wor: 0.9, ero: 0.3, phase: 2, g: 0.8, sig: 60, alb: 0.99, ms: 6, amb: 0.35, az: 60, el: 30, powder: true, view: 0, cam: { az: -0.5, el: 0.06, dist: 7.0 } },
+  stratus:{ type: 2, cov: 0.75, sca: 0.9, wor: 0.4, ero: 0.3, phase: 2, g: 0.8, sig: 20, alb: 0.99, ms: 6, amb: 0.6, az: 40, el: 40, powder: false, view: 0, cam: { az: -0.5, el: 0.35, dist: 6.0 } },
+  cirrus: { type: 3, cov: 0.6, sca: 1.2, wor: 0.1, ero: 0.8, phase: 2, g: 0.8, sig: 14, alb: 0.99, ms: 4, amb: 0.5, az: 80, el: 40, powder: false, view: 0, cam: { az: -0.5, el: -0.12, dist: 5.0 } },
+  single: { type: 0, cov: 0.5, sca: 1, wor: 0.8, ero: 0.35, phase: 2, g: 0.8, sig: 25, alb: 0.99, ms: 1, amb: 0.0, az: 40, el: 35, powder: false, view: 0, cam: { az: -0.5, el: 0.04, dist: 6.0 } },
+};
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { Object.assign(S, JSON.parse(JSON.stringify(PRE[b.dataset.p]))); sync(); });
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerup', () => drag = null);
+cv.addEventListener('pointermove', e => { if (!drag) return; S.cam.az += (e.clientX - drag[0]) * 0.006; S.cam.el = Math.max(-0.45, Math.min(1.2, S.cam.el + (e.clientY - drag[1]) * 0.004)); drag = [e.clientX, e.clientY]; });
+cv.addEventListener('wheel', e => { e.preventDefault(); S.cam.dist = Math.max(2.5, Math.min(16, S.cam.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+function resize() { const w = Math.max(64, Math.round(cv.clientWidth * S.res)), h = Math.max(64, Math.round(cv.clientHeight * S.res));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); } }
+addEventListener('resize', () => { resize(); hud(); });
+
+// =====================================================================================
+// 4. start
+// =====================================================================================
+let tex, time = 0, frame = 0, last = performance.now();
+function start() {
+  const data = buildNoise();
+  tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_3D, tex);
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, N, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.uniform1i(U('noiseTex'), 0);
+  $('busy').style.display = 'none'; sync(); requestAnimationFrame(loop);
+}
+function loop(tm) {
+  const dt = Math.min(0.1, (tm - last) / 1000); last = tm; time += dt * S.wind * 0.3; frame = (frame + 1) % 1000;
+  const c = S.cam, ce = Math.cos(c.el);
+  const tgt = [0, 0.9, 0], pos = [tgt[0] + c.dist * ce * Math.sin(c.az), tgt[1] + c.dist * Math.sin(c.el), tgt[2] - c.dist * ce * Math.cos(c.az)];
+  const fw = tgt.map((v, i) => v - pos[i]); const fl = Math.hypot(...fw); fw.forEach((v, i) => fw[i] = v / fl);
+  let rt = [fw[2], 0, -fw[0]]; const rl = Math.hypot(...rt); rt = rt.map(v => -v / rl);
+  const up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
+  const a = S.az * Math.PI / 180, e = S.el * Math.PI / 180;
+  gl.uniform2f(U('res'), cv.width, cv.height);
+  gl.uniform3fv(U('camPos'), pos); gl.uniform3fv(U('camFw'), fw); gl.uniform3fv(U('camRt'), rt); gl.uniform3fv(U('camUp'), up);
+  gl.uniform3f(U('sunDir'), Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
+  for (const [k, v] of [['ctype', S.type], ['phaseMode', S.phase], ['msOrders', S.ms], ['viewMode', S.view], ['steps', S.st], ['lsteps', S.ls], ['powder', S.powder ? 1 : 0], ['jitter', S.jit ? 1 : 0]]) gl.uniform1i(U(k), v);
+  for (const [k, v] of [['coverage', S.cov], ['shapeScale', S.sca], ['worley', S.wor], ['erosion', S.ero], ['g', S.g], ['sigma', S.sig], ['albedo', S.alb], ['ambient', S.amb], ['time', time], ['frame', frame]]) gl.uniform1f(U(k), v);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  requestAnimationFrame(loop);
+}
+setTimeout(start, 30);
+window.__lab = { S, sync };
+</script>
+</body>
+</html>

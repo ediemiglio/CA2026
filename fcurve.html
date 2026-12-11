@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>F-Curve Lab — keyframes, velocity and acceleration</title>
+<meta name="claude:search" content="A graph-editor lab in the style of Blender: drag keyframes and Bézier handles on a position curve and watch a car drive it, with velocity and acceleration plotted below.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e6e6e6; --panel:#f3f3f3; --panel2:#dcdcdc; --line:#bdbdbd; --text:#1d1d1d; --muted:#5d5d5d;
+  --graph:#fbfbfb; --grid:#e1e1e1; --grid2:#cfcfcf; --curve:#d4780f; --accent:#e5891d; --sel:#ffffff;
+  --vel:#2b7bd6; --acc:#c7385b; --x:#d9444f; --y:#5ea832; --playhead:#3d8fe0; --btn:#d4d4d4; --btnh:#c4c4c4;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#1d1d1d; --panel:#2a2a2a; --panel2:#303030; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a;
+    --graph:#232323; --grid:#2c2c2c; --grid2:#383838; --curve:#f09a32; --accent:#f0a040; --sel:#ffffff;
+    --vel:#58a6ff; --acc:#ff6b8b; --x:#ff5566; --y:#8bd35a; --playhead:#4d9dff; --btn:#3a3a3a; --btnh:#474747;
+  }
+}
+:root[data-theme="dark"]{
+    --bg:#1d1d1d; --panel:#2a2a2a; --panel2:#303030; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a;
+    --graph:#232323; --grid:#2c2c2c; --grid2:#383838; --curve:#f09a32; --accent:#f0a040; --sel:#ffffff;
+    --vel:#58a6ff; --acc:#ff6b8b; --x:#ff5566; --y:#8bd35a; --playhead:#4d9dff; --btn:#3a3a3a; --btnh:#474747;
+}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Barlow Semi Condensed","Segoe UI",system-ui,sans-serif;font-size:15px}
+.app{display:grid;grid-template-rows:auto minmax(220px,38vh) minmax(260px,1fr);height:100%;gap:4px;padding:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--panel);padding:8px 12px;border-radius:6px}
+header h1{font-size:18px;font-weight:700;margin:0 8px 0 0;letter-spacing:.01em}
+header h1 small{font-weight:500;color:var(--muted);margin-left:6px}
+.grp{display:flex;align-items:center;gap:6px}
+label.l{color:var(--muted);font-size:13px}
+button,select,input[type=number]{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:4px 10px;min-height:30px}
+button:hover,select:hover{background:var(--btnh)}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--playhead);outline-offset:1px}
+button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
+input[type=number]{width:74px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+input[type=range]{accent-color:var(--playhead);width:min(340px,40vw)}
+.vp{position:relative;background:#393939;border-radius:6px;overflow:hidden}
+.vp canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:8px;display:grid;grid-template-columns:auto auto;gap:2px 10px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;color:#eee;background:rgba(20,20,20,.55);padding:8px 10px;border-radius:5px;pointer-events:none}
+.hud b{font-weight:600}
+.hud .v{color:#79b8ff}.hud .a{color:#ff8fa8}
+.vp .tip{position:absolute;right:10px;top:8px;color:#ddd;font-size:13px;background:rgba(20,20,20,.55);padding:6px 9px;border-radius:5px;max-width:300px;pointer-events:none}
+.lower{display:grid;grid-template-columns:1fr 250px;gap:4px;min-height:0}
+.graphs{display:grid;grid-template-rows:1.6fr 1fr 1fr;gap:4px;min-height:0}
+.gwrap{position:relative;background:var(--graph);border-radius:6px;overflow:hidden;min-height:80px}
+.gwrap canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.gtitle{position:absolute;left:52px;top:5px;font-size:13px;font-weight:600;pointer-events:none}
+.side{background:var(--panel);border-radius:6px;padding:10px 12px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.side h2{font-size:15px;margin:0 0 4px;font-weight:700}
+.side p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.35}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.htypes{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.htypes button{font-size:13px;padding:3px 6px}
+.keys{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12px;color:var(--muted)}
+.legend span{display:inline-block;width:12px;height:3px;margin-right:5px;vertical-align:middle}
+@media (max-width:820px){
+  .app{grid-template-rows:auto 34vh auto;height:auto;min-height:100%}
+  .lower{grid-template-columns:1fr}
+  .graphs{grid-template-rows:260px 150px 150px}
+}
+@media (prefers-reduced-motion: reduce){ *{scroll-behavior:auto} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a href="index.html" style="color:var(--muted);font-size:14px;text-decoration:none;font-weight:600">← Home</a>
+    <h1>F-Curve Lab <small>keyframes → in-betweens → velocity → acceleration</small></h1>
+    <div class="grp">
+      <label class="l" for="preset">Preset</label>
+      <select id="preset">
+        <option value="linear">Linear: constant speed</option>
+        <option value="ease" selected>Bézier: ease in / ease out</option>
+        <option value="easein">Ease in, hard stop</option>
+        <option value="stopgo">Stop and go (hold)</option>
+        <option value="overshoot">Overshoot and settle</option>
+        <option value="constant">Constant: stepped blocking</option>
+        <option value="broken">Broken tangent (C⁰ only)</option>
+      </select>
+    </div>
+    <div class="grp">
+      <button id="play" aria-label="Play or pause">▶ Play</button>
+      <input id="scrub" type="range" min="1" max="120" value="1" aria-label="Current frame">
+      <span id="frameLbl" class="keys">frame 1</span>
+    </div>
+    <div class="grp">
+      <button id="spacing" class="on" title="Show where the car is on every frame">Spacing marks</button>
+      <button id="follow" title="Camera follows the car">Follow cam</button>
+      <button id="theme" title="Toggle light/dark">◐</button>
+    </div>
+  </header>
+
+  <section class="vp" id="vp">
+    <div class="hud" aria-live="polite">
+      <span>frame</span><b id="hF">1</b>
+      <span>time</span><b id="hT">0.000 s</b>
+      <span>x</span><b id="hX">0.00 m</b>
+      <span class="v">v = dx/dt</span><b class="v" id="hV">0.00 m/s</b>
+      <span class="a">a = dv/dt</span><b class="a" id="hA">0.00 m/s²</b>
+    </div>
+    <div class="tip">Dots on the road mark the car on each frame (24 fps). Wide gaps = fast, tight gaps = slow. The body pitches with acceleration.</div>
+  </section>
+
+  <div class="lower">
+    <div class="graphs">
+      <div class="gwrap"><canvas id="gMain" tabindex="0" aria-label="Graph editor: position F-curve"></canvas><div class="gtitle">Graph Editor — Location X (m) vs frame</div></div>
+      <div class="gwrap"><canvas id="gVel" aria-label="Velocity plot"></canvas><div class="gtitle" style="color:var(--vel)">Velocity v(t) = slope of the F-curve (m/s)</div></div>
+      <div class="gwrap"><canvas id="gAcc" aria-label="Acceleration plot"></canvas><div class="gtitle" style="color:var(--acc)">Acceleration a(t) = curvature of the F-curve (m/s²)</div></div>
+    </div>
+    <aside class="side">
+      <div>
+        <h2>Active keyframe</h2>
+        <div class="row"><label class="l" for="kF">Frame</label><input type="number" id="kF" step="1"><label class="l" for="kV">Value</label><input type="number" id="kV" step="0.1"></div>
+      </div>
+      <div>
+        <h2>Handle type <span class="keys">(V)</span></h2>
+        <div class="htypes" id="htypes">
+          <button data-h="AUTO_CLAMPED">Auto Clamped</button>
+          <button data-h="AUTO">Automatic</button>
+          <button data-h="VECTOR">Vector</button>
+          <button data-h="ALIGNED">Aligned</button>
+          <button data-h="FREE">Free</button>
+        </div>
+      </div>
+      <div>
+        <h2>Interpolation <span class="keys">(T)</span></h2>
+        <p style="margin-bottom:6px">Applies to the segment that starts at this key.</p>
+        <select id="interp"><option value="CONSTANT">Constant</option><option value="LINEAR">Linear</option><option value="BEZIER">Bézier</option></select>
+      </div>
+      <div class="row">
+        <button id="addKey" title="Insert keyframe at playhead (I)">Insert key (I)</button>
+        <button id="delKey" title="Delete active key (X)">Delete (X)</button>
+        <button id="fit" title="Frame all (Home)">Frame all</button>
+      </div>
+      <div>
+        <h2>How to use</h2>
+        <p>Drag keys (orange) and their handles. Double-click the graph to add a key. Space plays, ← → step frames. Dragging an Auto handle turns it Aligned; Free lets the two handles break apart — watch the jump in velocity.</p>
+      </div>
+      <div>
+        <h2>What to notice</h2>
+        <p>Flat handles ⇒ v = 0 at the key (ease). Kinks in the F-curve (Linear, Vector, Free) ⇒ jumps in v and spikes in a. Constant interpolation ⇒ teleporting car.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const FPS = 24, F0 = 1, F1 = 120;
+let keys = [];      // {f, v, hl:{df,dv}, hr:{df,dv}, type, interp}
+let active = 0;
+let frame = 1, playing = false;
+let showSpacing = true, follow = false;
+
+/* ---------- theme ---------- */
+const root = document.documentElement;
+document.getElementById('theme').onclick = () => {
+  const dark = getComputedStyle(root).getPropertyValue('--bg').trim() === '#1d1d1d';
+  root.setAttribute('data-theme', dark ? 'light' : 'dark'); drawAll();
+};
+const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+
+/* ---------- keyframe model ---------- */
+function K(f, v, type='AUTO_CLAMPED', interp='BEZIER', hl=null, hr=null){
+  return {f, v, type, interp, hl: hl||{df:-10,dv:0}, hr: hr||{df:10,dv:0}};
+}
+const PRESETS = {
+  linear:   () => [K(1,0,'VECTOR','LINEAR'), K(120,20,'VECTOR','LINEAR')],
+  ease:     () => [K(1,0), K(120,20)],
+  easein:   () => [K(1,0,'AUTO_CLAMPED'), K(120,20,'VECTOR')],
+  stopgo:   () => [K(1,0), K(45,8), K(75,8), K(120,20)],
+  overshoot:() => [K(1,0,'AUTO'), K(55,22.5,'AUTO'), K(75,18.8,'AUTO'), K(95,20.6,'AUTO'), K(120,20,'AUTO')],
+  constant: () => [K(1,0,'AUTO_CLAMPED','CONSTANT'), K(30,5,'AUTO_CLAMPED','CONSTANT'), K(60,10,'AUTO_CLAMPED','CONSTANT'), K(90,15,'AUTO_CLAMPED','CONSTANT'), K(120,20,'AUTO_CLAMPED','CONSTANT')],
+  broken:   () => [K(1,0), K(60,10,'FREE','BEZIER',{df:-18,dv:-1},{df:18,dv:9}), K(120,20)]
+};
+
+function recomputeHandles(){
+  keys.sort((a,b)=>a.f-b.f);
+  for (let i=0;i<keys.length;i++){
+    const k=keys[i], p=keys[i-1], n=keys[i+1];
+    const dl = p ? (k.f-p.f)/3 : (n ? (n.f-k.f)/3 : 10);
+    const dr = n ? (n.f-k.f)/3 : dl;
+    if (k.type==='AUTO' || k.type==='AUTO_CLAMPED'){
+      let s = 0;
+      if (p && n){
+        s = (n.v-p.v)/(n.f-p.f);
+        if (k.type==='AUTO_CLAMPED'){
+          const d1=(k.v-p.v)/(k.f-p.f), d2=(n.v-k.v)/(n.f-k.f);
+          if (d1*d2<=0) s=0; else { const m=Math.min(Math.abs(d1),Math.abs(d2))*3; s=Math.sign(s)*Math.min(Math.abs(s),m); }
+        }
+      } else if (k.type==='AUTO' && (p||n)){
+        const o=p||n; s=(o.v-k.v)/(o.f-k.f)*0.0; // Blender: extremes get flat handles
+      }
+      k.hl={df:-dl,dv:-s*dl}; k.hr={df:dr,dv:s*dr};
+    } else if (k.type==='VECTOR'){
+      k.hl = p ? {df:(p.f-k.f)/3, dv:(p.v-k.v)/3} : (n? {df:-(n.f-k.f)/3, dv:-(n.v-k.v)/3}:{df:-10,dv:0});
+      k.hr = n ? {df:(n.f-k.f)/3, dv:(n.v-k.v)/3} : (p? {df:(k.f-p.f)/3, dv:(k.v-p.v)/3}:{df:10,dv:0});
+    }
+  }
+}
+
+/* segment evaluation with Blender-style handle correction */
+function segCtrl(i){
+  const a=keys[i], b=keys[i+1];
+  let h0={...a.hr}, h1={...b.hl};
+  if (h0.df<=0.001) h0.df=0.001; if (h1.df>=-0.001) h1.df=-0.001;
+  const len=b.f-a.f, sum=h0.df-h1.df;
+  if (sum>len){ const s=len/sum; h0.df*=s;h0.dv*=s;h1.df*=s;h1.dv*=s; }
+  return [ {x:a.f,y:a.v}, {x:a.f+h0.df,y:a.v+h0.dv}, {x:b.f+h1.df,y:b.v+h1.dv}, {x:b.f,y:b.v} ];
+}
+const bz=(p0,p1,p2,p3,u)=>{const m=1-u;return m*m*m*p0+3*m*m*u*p1+3*m*u*u*p2+u*u*u*p3;};
+function evalAt(f){
+  if (!keys.length) return 0;
+  if (f<=keys[0].f) return keys[0].v;
+  const L=keys[keys.length-1]; if (f>=L.f) return L.v;
+  let i=0; while (i<keys.length-2 && f>keys[i+1].f) i++;
+  const a=keys[i], b=keys[i+1];
+  if (a.interp==='CONSTANT') return a.v;
+  if (a.interp==='LINEAR') return a.v+(b.v-a.v)*(f-a.f)/(b.f-a.f);
+  const c=segCtrl(i); let lo=0,hi=1,u=0.5;
+  for (let it=0;it<40;it++){ u=(lo+hi)/2; const x=bz(c[0].x,c[1].x,c[2].x,c[3].x,u); if (x<f) lo=u; else hi=u; }
+  return bz(c[0].y,c[1].y,c[2].y,c[3].y,u);
+}
+
+/* sampled derivatives */
+const STEP=0.25; let samples=null;
+function resample(){
+  const n=Math.round((F1-F0)/STEP)+1; const x=new Float64Array(n), v=new Float64Array(n), a=new Float64Array(n);
+  for (let i=0;i<n;i++) x[i]=evalAt(F0+i*STEP);
+  const dt=STEP/FPS;
+  for (let i=0;i<n;i++){ const i0=Math.max(0,i-1), i1=Math.min(n-1,i+1); v[i]=(x[i1]-x[i0])/((i1-i0)*dt); }
+  for (let i=0;i<n;i++){ const i0=Math.max(0,i-1), i1=Math.min(n-1,i+1); a[i]=(v[i1]-v[i0])/((i1-i0)*dt); }
+  samples={x,v,a,n};
+}
+function sampleAt(arr,f){ const i=Math.round((f-F0)/STEP); return arr[Math.max(0,Math.min(samples.n-1,i))]; }
+/* per-frame velocity/accel as an animator would read them (finite differences of integer frames) */
+function frameDeriv(f){
+  const x=g=>evalAt(Math.max(F0,Math.min(F1,g)));
+  const v=(x(f+0.5)-x(f-0.5))*FPS;
+  const a=(x(f+1)-2*x(f)+x(f-1))*FPS*FPS;
+  return {v, a: (f<=F0||f>=F1)?0:a};
+}
+
+/* ---------- graph editor canvas ---------- */
+const gMain=document.getElementById('gMain'), gVel=document.getElementById('gVel'), gAcc=document.getElementById('gAcc');
+const M={l:46,r:14,t:26,b:22};
+let view={y0:-3,y1:24};
+function sizeCanvas(c){ const r=c.getBoundingClientRect(), d=window.devicePixelRatio||1; c.width=Math.max(1,r.width*d); c.height=Math.max(1,r.height*d); const g=c.getContext('2d'); g.setTransform(d,0,0,d,0,0); return {g,w:r.width,h:r.height}; }
+function fx(f,w){ return M.l+(f-F0)/(F1-F0)*(w-M.l-M.r); }
+function xf(px,w){ return F0+(px-M.l)/(w-M.l-M.r)*(F1-F0); }
+function fy(v,h,y0,y1){ return M.t+(1-(v-y0)/(y1-y0))*(h-M.t-M.b); }
+function yv(py,h,y0,y1){ return y0+(1-(py-M.t)/(h-M.t-M.b))*(y1-y0); }
+function niceStep(range,target){ const r=range/target, p=Math.pow(10,Math.floor(Math.log10(r))); const m=r/p; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p; }
+
+function drawAxes(g,w,h,y0,y1,unit){
+  g.fillStyle=css('--graph'); g.fillRect(0,0,w,h);
+  g.font='11px "JetBrains Mono", monospace'; g.textBaseline='middle';
+  // vertical frame grid
+  for (let f=0; f<=F1; f+=10){ if (f<F0) continue; const X=fx(f,w); g.strokeStyle=(f%20===0)?css('--grid2'):css('--grid'); g.lineWidth=1; g.beginPath(); g.moveTo(X,M.t); g.lineTo(X,h-M.b); g.stroke(); }
+  g.fillStyle=css('--muted'); g.textAlign='center';
+  for (let f=0; f<=F1; f+=20){ if (f<F0) continue; g.fillText(String(f===0?1:f), fx(f===0?1:f,w), h-M.b+11); }
+  // horizontal
+  const st=niceStep(y1-y0,4); g.textAlign='right';
+  for (let v=Math.ceil(y0/st)*st; v<=y1+1e-9; v+=st){ const Y=fy(v,h,y0,y1); g.strokeStyle=Math.abs(v)<1e-9?css('--muted'):css('--grid2'); g.globalAlpha=Math.abs(v)<1e-9?0.6:1; g.beginPath(); g.moveTo(M.l,Y); g.lineTo(w-M.r,Y); g.stroke(); g.globalAlpha=1; g.fillText((Math.abs(st)<1?v.toFixed(1):Math.round(v))+'', M.l-5, Y); }
+  // keyframe verticals
+  g.setLineDash([3,4]); g.strokeStyle=css('--curve'); g.globalAlpha=0.35;
+  for (const k of keys){ const X=fx(k.f,w); g.beginPath(); g.moveTo(X,M.t); g.lineTo(X,h-M.b); g.stroke(); }
+  g.setLineDash([]); g.globalAlpha=1;
+}
+function drawPlayhead(g,w,h){
+  const X=fx(frame,w); g.strokeStyle=css('--playhead'); g.lineWidth=2; g.beginPath(); g.moveTo(X,M.t-4); g.lineTo(X,h-M.b); g.stroke();
+  g.fillStyle=css('--playhead'); const lbl=String(frame); g.font='600 11px "JetBrains Mono", monospace'; const tw=g.measureText(lbl).width+10;
+  g.beginPath(); g.roundRect ? g.roundRect(X-tw/2,M.t-20,tw,16,4) : g.rect(X-tw/2,M.t-20,tw,16); g.fill();
+  g.fillStyle='#fff'; g.textAlign='center'; g.fillText(lbl,X,M.t-12);
+}
+
+let hover=null;
+function drawMain(){
+  const {g,w,h}=sizeCanvas(gMain); const {y0,y1}=view;
+  drawAxes(g,w,h,y0,y1);
+  // curve
+  g.strokeStyle=css('--curve'); g.lineWidth=2.2; g.beginPath();
+  const n=Math.ceil(w-M.l-M.r);
+  for (let i=0;i<=n;i++){ const f=F0+(F1-F0)*i/n; const Y=fy(evalAt(f),h,y0,y1); const X=M.l+i; if(i===0) g.moveTo(X,Y); else g.lineTo(X,Y); }
+  g.stroke();
+  // in-between dots (each frame)
+  g.fillStyle=css('--muted');
+  for (let f=F0; f<=F1; f++){ g.beginPath(); g.arc(fx(f,w),fy(evalAt(f),h,y0,y1),1.3,0,7); g.fill(); }
+  // handles
+  keys.forEach((k,i)=>{
+    const showL = i>0 && keys[i-1].interp==='BEZIER', showR = i<keys.length-1 && k.interp==='BEZIER';
+    const X=fx(k.f,w), Y=fy(k.v,h,y0,y1);
+    const hc = i===active ? css('--text') : css('--muted');
+    [['hl',showL],['hr',showR]].forEach(([s,show])=>{
+      if(!show) return; const H=k[s]; const hx=fx(k.f+H.df,w), hy=fy(k.v+H.dv,h,y0,y1);
+      g.strokeStyle=hc; g.globalAlpha=i===active?0.9:0.55; g.lineWidth=1.3; g.beginPath(); g.moveTo(X,Y); g.lineTo(hx,hy); g.stroke();
+      g.globalAlpha=1; g.fillStyle = (hover&&hover.i===i&&hover.part===s)?css('--accent'):hc; g.beginPath(); g.arc(hx,hy,4.2,0,7); g.fill();
+    });
+  });
+  // keys
+  keys.forEach((k,i)=>{
+    const X=fx(k.f,w), Y=fy(k.v,h,y0,y1);
+    g.fillStyle = i===active ? css('--sel') : css('--curve');
+    g.strokeStyle = i===active ? css('--curve') : 'rgba(0,0,0,.5)'; g.lineWidth=2;
+    g.beginPath(); g.moveTo(X,Y-6); g.lineTo(X+6,Y); g.lineTo(X,Y+6); g.lineTo(X-6,Y); g.closePath(); g.fill(); g.stroke();
+  });
+  drawPlayhead(g,w,h);
+}
+function robustRange(arr){
+  const s=Array.from(arr).map(Math.abs).sort((a,b)=>a-b);
+  const q=s[Math.floor(s.length*0.97)]||0; return Math.max(1, q*1.35);
+}
+function drawDeriv(c,arr,color,unit){
+  const {g,w,h}=sizeCanvas(c); const R=robustRange(arr); const y0=-R,y1=R;
+  drawAxes(g,w,h,y0,y1);
+  g.save(); g.beginPath(); g.rect(M.l,M.t-2,w-M.l-M.r,h-M.t-M.b+4); g.clip();
+  g.fillStyle=color; g.globalAlpha=0.12; g.beginPath(); g.moveTo(fx(F0,w),fy(0,h,y0,y1));
+  for (let i=0;i<samples.n;i++) g.lineTo(fx(F0+i*STEP,w), fy(Math.max(y0*1.2,Math.min(y1*1.2,arr[i])),h,y0,y1));
+  g.lineTo(fx(F1,w),fy(0,h,y0,y1)); g.fill(); g.globalAlpha=1;
+  g.strokeStyle=color; g.lineWidth=2; g.beginPath();
+  for (let i=0;i<samples.n;i++){ const X=fx(F0+i*STEP,w), Y=fy(Math.max(y0*1.2,Math.min(y1*1.2,arr[i])),h,y0,y1); if(i===0) g.moveTo(X,Y); else g.lineTo(X,Y); }
+  g.stroke(); g.restore();
+  drawPlayhead(g,w,h);
+}
+function drawAll(){ drawMain(); drawDeriv(gVel,samples.v,css('--vel')); drawDeriv(gAcc,samples.a,css('--acc')); }
+
+/* ---------- interaction ---------- */
+let drag=null;
+function hit(px,py){
+  const r=gMain.getBoundingClientRect(), w=r.width, h=r.height, {y0,y1}=view;
+  let best=null, bd=10;
+  keys.forEach((k,i)=>{
+    const X=fx(k.f,w),Y=fy(k.v,h,y0,y1);
+    const cand=[['key',X,Y]];
+    if(i>0&&keys[i-1].interp==='BEZIER') cand.push(['hl',fx(k.f+k.hl.df,w),fy(k.v+k.hl.dv,h,y0,y1)]);
+    if(i<keys.length-1&&k.interp==='BEZIER') cand.push(['hr',fx(k.f+k.hr.df,w),fy(k.v+k.hr.dv,h,y0,y1)]);
+    for(const [part,x,y] of cand){ const d=Math.hypot(px-x,py-y); if(d<bd){bd=d;best={i,part};} }
+  });
+  return best;
+}
+function pos(e){ const r=gMain.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top,w:r.width,h:r.height}; }
+gMain.addEventListener('pointerdown',e=>{
+  const p=pos(e); const hsel=hit(p.x,p.y);
+  if(hsel){ active=hsel.i; drag=hsel; gMain.setPointerCapture(e.pointerId); syncPanel(); drawMain(); }
+  else if (p.x>M.l && p.x<p.w-M.r){ setFrame(Math.round(xf(p.x,p.w))); drag={scrub:true}; gMain.setPointerCapture(e.pointerId); }
+});
+gMain.addEventListener('pointermove',e=>{
+  const p=pos(e);
+  if(!drag){ const hv=hit(p.x,p.y); if(JSON.stringify(hv)!==JSON.stringify(hover)){hover=hv; gMain.style.cursor=hv?'grab':'crosshair'; drawMain();} return; }
+  if(drag.scrub){ setFrame(Math.round(xf(p.x,p.w))); return; }
+  const k=keys[drag.i], f=xf(p.x,p.w), v=yv(p.y,p.h,view.y0,view.y1);
+  if(drag.part==='key'){
+    const lo=drag.i>0?keys[drag.i-1].f+1:F0, hi=drag.i<keys.length-1?keys[drag.i+1].f-1:F1;
+    k.f=Math.max(lo,Math.min(hi,Math.round(f))); k.v=Math.round(v*100)/100;
+  } else {
+    if(k.type==='AUTO'||k.type==='AUTO_CLAMPED') k.type='ALIGNED';
+    if(k.type==='VECTOR') k.type='FREE';
+    const s=drag.part, o=s==='hl'?'hr':'hl';
+    let df=f-k.f, dv=v-k.v;
+    if(s==='hl') df=Math.min(-0.2,df); else df=Math.max(0.2,df);
+    k[s]={df,dv};
+    if(k.type==='ALIGNED'){ const L=Math.hypot(k[o].df*0.1,k[o].dv); const d=Math.hypot(df*0.1,dv)||1; const c=L/d; k[o]={df:-df*c, dv:-dv*c}; }
+  }
+  update();
+});
+gMain.addEventListener('pointerup',()=>{drag=null;});
+gMain.addEventListener('dblclick',e=>{
+  const p=pos(e); const f=Math.round(xf(p.x,p.w)); if(f<F0||f>F1||keys.some(k=>k.f===f)) return;
+  keys.push(K(f,Math.round(yv(p.y,p.h,view.y0,view.y1)*100)/100)); recomputeHandles(); active=keys.findIndex(k=>k.f===f); update();
+});
+[gVel,gAcc].forEach(c=>c.addEventListener('pointerdown',e=>{ const r=c.getBoundingClientRect(); setFrame(Math.round(xf(e.clientX-r.left,r.width))); }));
+
+/* panel */
+const kF=document.getElementById('kF'), kV=document.getElementById('kV'), interpSel=document.getElementById('interp');
+function syncPanel(){
+  const k=keys[active]; if(!k) return; kF.value=k.f; kV.value=k.v.toFixed(2); interpSel.value=k.interp;
+  document.querySelectorAll('#htypes button').forEach(b=>b.classList.toggle('on',b.dataset.h===k.type));
+}
+kF.onchange=()=>{ const k=keys[active]; const lo=active>0?keys[active-1].f+1:F0, hi=active<keys.length-1?keys[active+1].f-1:F1; k.f=Math.max(lo,Math.min(hi,Math.round(+kF.value))); update(); };
+kV.onchange=()=>{ keys[active].v=+kV.value; update(); };
+interpSel.onchange=()=>{ keys[active].interp=interpSel.value; update(); };
+document.querySelectorAll('#htypes button').forEach(b=>b.onclick=()=>{ keys[active].type=b.dataset.h; update(); });
+document.getElementById('addKey').onclick=insertKey;
+document.getElementById('delKey').onclick=deleteKey;
+document.getElementById('fit').onclick=()=>{ fitView(); drawAll(); };
+function insertKey(){ if(keys.some(k=>k.f===frame)){ active=keys.findIndex(k=>k.f===frame); syncPanel(); drawMain(); return;} keys.push(K(frame,Math.round(evalAt(frame)*100)/100)); recomputeHandles(); active=keys.findIndex(k=>k.f===frame); update(); }
+function deleteKey(){ if(keys.length<=2) return; keys.splice(active,1); active=Math.min(active,keys.length-1); update(); }
+function fitView(){ let lo=Infinity,hi=-Infinity; for(let f=F0;f<=F1;f+=0.5){const v=evalAt(f);lo=Math.min(lo,v);hi=Math.max(hi,v);} keys.forEach(k=>{lo=Math.min(lo,k.v+Math.min(0,k.hl.dv,k.hr.dv));hi=Math.max(hi,k.v+Math.max(0,k.hl.dv,k.hr.dv));}); const pad=Math.max(1.5,(hi-lo)*0.12); view={y0:lo-pad,y1:hi+pad}; }
+
+document.getElementById('preset').onchange=e=>loadPreset(e.target.value);
+function loadPreset(name){ keys=PRESETS[name](); active=Math.min(1,keys.length-1); recomputeHandles(); fitView(); update(); setFrame(1); }
+
+/* playback */
+const playBtn=document.getElementById('play'), scrub=document.getElementById('scrub');
+playBtn.onclick=()=>{ playing=!playing; playBtn.textContent=playing?'❚❚ Pause':'▶ Play'; if(playing&&frame>=F1) setFrame(1); lastT=performance.now(); acc=0; };
+scrub.oninput=()=>setFrame(+scrub.value);
+document.getElementById('spacing').onclick=e=>{ showSpacing=!showSpacing; e.target.classList.toggle('on',showSpacing); spacingGroup.visible=showSpacing; };
+document.getElementById('follow').onclick=e=>{ follow=!follow; e.target.classList.toggle('on',follow); };
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  if(e.code==='Space'){ e.preventDefault(); playBtn.click(); }
+  else if(e.key==='ArrowRight'){ setFrame(Math.min(F1,frame+1)); }
+  else if(e.key==='ArrowLeft'){ setFrame(Math.max(F0,frame-1)); }
+  else if(e.key==='Delete'||e.key==='x'||e.key==='X'){ deleteKey(); }
+  else if(e.key==='i'||e.key==='I'){ insertKey(); }
+  else if(e.key==='Home'){ fitView(); drawAll(); }
+  else if(e.key==='v'||e.key==='V'){ const T=['AUTO_CLAMPED','AUTO','VECTOR','ALIGNED','FREE']; const k=keys[active]; k.type=T[(T.indexOf(k.type)+1)%T.length]; update(); }
+  else if(e.key==='t'||e.key==='T'){ const T=['CONSTANT','LINEAR','BEZIER']; const k=keys[active]; k.interp=T[(T.indexOf(k.interp)+1)%T.length]; update(); }
+});
+function setFrame(f){ frame=Math.max(F0,Math.min(F1,f)); scrub.value=frame; document.getElementById('frameLbl').textContent='frame '+frame; updateCar(); drawAll(); }
+function update(){ recomputeHandles(); resample(); rebuildSpacing(); syncPanel(); updateCar(); drawAll(); }
+
+/* ---------- three.js viewport ---------- */
+const vp=document.getElementById('vp');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+vp.appendChild(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x393939);
+const camera=new THREE.PerspectiveCamera(35,2,0.1,200);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,0.9));
+const sun=new THREE.DirectionalLight(0xffffff,0.8); sun.position.set(5,12,8); scene.add(sun);
+// Blender-like grid + axes (three.js is Y-up; the road runs along X)
+const grid=new THREE.GridHelper(80,80,0x555555,0x474747); grid.position.x=10; scene.add(grid);
+const axisX=new THREE.Mesh(new THREE.BoxGeometry(80,0.01,0.03),new THREE.MeshBasicMaterial({color:0xd9444f})); axisX.position.set(10,0.006,0); scene.add(axisX);
+const axisZ=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.01,80),new THREE.MeshBasicMaterial({color:0x6aa83a})); axisZ.position.set(0,0.006,0); scene.add(axisZ);
+// road
+const road=new THREE.Mesh(new THREE.BoxGeometry(30,0.02,2.2),new THREE.MeshStandardMaterial({color:0x2c2c2c,roughness:0.95})); road.position.set(10,0.01,1.6); scene.add(road);
+for(let m=0;m<=20;m++){ const t=new THREE.Mesh(new THREE.BoxGeometry(m%5===0?0.08:0.04,0.03,m%5===0?0.7:0.35),new THREE.MeshBasicMaterial({color:m%5===0?0xeeeeee:0x999999})); t.position.set(m,0.02,0.35+ (m%5===0?0.35:0.17)); scene.add(t); }
+// metre labels
+function label(txt,x){ const c=document.createElement('canvas'); c.width=128;c.height=64; const g=c.getContext('2d'); g.fillStyle='#ddd'; g.font='600 36px sans-serif'; g.textAlign='center'; g.fillText(txt,64,44); const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true})); s.scale.set(1.2,0.6,1); s.position.set(x,0.35,-0.25); scene.add(s); }
+[0,5,10,15,20].forEach(m=>label(m+' m',m));
+// car
+const car=new THREE.Group(), body=new THREE.Group(); car.add(body); car.position.z=1.6; scene.add(car);
+const paint=new THREE.MeshStandardMaterial({color:0xf09a32,roughness:0.45,metalness:0.2});
+const dark=new THREE.MeshStandardMaterial({color:0x222222,roughness:0.6});
+const glass=new THREE.MeshStandardMaterial({color:0x9fc6e6,roughness:0.15,metalness:0.1});
+const b1=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.42,0.95),paint); b1.position.y=0.5; body.add(b1);
+const b2=new THREE.Mesh(new THREE.BoxGeometry(1.05,0.38,0.85),glass); b2.position.set(-0.1,0.9,0); body.add(b2);
+const roof=new THREE.Mesh(new THREE.BoxGeometry(0.95,0.06,0.88),paint); roof.position.set(-0.1,1.1,0); body.add(roof);
+const lamp=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.1,0.7),new THREE.MeshBasicMaterial({color:0xfff3b0})); lamp.position.set(1.01,0.55,0); body.add(lamp);
+const wheels=[];
+[[0.62,0.46],[0.62,-0.46],[-0.62,0.46],[-0.62,-0.46]].forEach(([x,z])=>{
+  const wg=new THREE.Group(); const tyre=new THREE.Mesh(new THREE.CylinderGeometry(0.26,0.26,0.18,24),dark); tyre.rotation.x=Math.PI/2; wg.add(tyre);
+  const hub=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.06,0.2),new THREE.MeshStandardMaterial({color:0xbbbbbb})); wg.add(hub);
+  wg.position.set(x,0.26,z); car.add(wg); wheels.push(wg);
+});
+// spacing marks
+const spacingGroup=new THREE.Group(); scene.add(spacingGroup);
+const dotGeo=new THREE.CylinderGeometry(0.09,0.09,0.02,12);
+function rebuildSpacing(){
+  while(spacingGroup.children.length) spacingGroup.remove(spacingGroup.children[0]);
+  for(let f=F0;f<=F1;f++){
+    const isKey=keys.some(k=>k.f===f);
+    const m=new THREE.Mesh(isKey?new THREE.BoxGeometry(0.2,0.03,0.2):dotGeo,new THREE.MeshBasicMaterial({color:isKey?0xf09a32:new THREE.Color().setHSL(0.58,0.7,0.45+0.35*(f/F1))}));
+    if(isKey) m.rotation.y=Math.PI/4;
+    m.position.set(evalAt(f),0.03,2.95); spacingGroup.add(m);
+  }
+}
+let camX=10;
+function updateCar(){
+  const x=evalAt(frame); const d=frameDeriv(frame);
+  car.position.x=x;
+  wheels.forEach(w=>w.rotation.z=-x/0.26);
+  body.rotation.z=Math.max(-0.14,Math.min(0.14,-d.a*0.006));
+  document.getElementById('hF').textContent=frame;
+  document.getElementById('hT').textContent=((frame-1)/FPS).toFixed(3)+' s';
+  document.getElementById('hX').textContent=x.toFixed(2)+' m';
+  document.getElementById('hV').textContent=d.v.toFixed(2)+' m/s';
+  document.getElementById('hA').textContent=d.a.toFixed(2)+' m/s²';
+}
+function resize(){ const r=vp.getBoundingClientRect(); renderer.setSize(r.width,r.height,false); renderer.domElement.style.width=r.width+'px'; renderer.domElement.style.height=r.height+'px'; camera.aspect=r.width/Math.max(1,r.height); camera.updateProjectionMatrix(); drawAll(); }
+window.addEventListener('resize',resize);
+let lastT=performance.now(), acc=0;
+function loop(t){
+  const dt=(t-lastT)/1000; lastT=t;
+  if(playing){ acc+=dt; while(acc>=1/FPS){ acc-=1/FPS; if(frame>=F1){ setFrame(F0); } else setFrame(frame+1); } }
+  const target = follow ? car.position.x : 10.5;
+  camX += (target-camX)*Math.min(1,dt*4);
+  const hf=2*Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*camera.aspect);
+  const dist = follow ? 9 : Math.max(8, 15/Math.tan(hf/2));
+  camera.position.set(camX-(follow?3:0), follow?3.2:dist*0.42, 1.6+dist); camera.lookAt(camX,0.4,1.6);
+  renderer.render(scene,camera); requestAnimationFrame(loop);
+}
+loadPreset('ease'); resize(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

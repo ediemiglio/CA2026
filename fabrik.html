@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FABRIK step by step</title>
+<meta name="claude:search" content="A step-by-step walkthrough of the FABRIK inverse kinematics algorithm: backward and forward reaching passes drawn with construction lines, a target to drag, and controls to step, play or solve.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e6e6e6; --panel:#f3f3f3; --line:#bdbdbd; --text:#1d1d1d; --muted:#5d5d5d; --card:#fbfbfb;
+  --accent:#e5891d; --btn:#d4d4d4; --btnh:#c4c4c4; --ref:#2b7bd6;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --card:#232323; --accent:#f0a040; --btn:#3a3a3a; --btnh:#474747; --ref:#58a6ff; }
+}
+:root[data-theme="dark"]{ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --card:#232323; --accent:#f0a040; --btn:#3a3a3a; --btnh:#474747; --ref:#58a6ff; }
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Barlow Semi Condensed","Segoe UI",system-ui,sans-serif;font-size:15px}
+.app{display:grid;grid-template-rows:auto 1fr;height:100%;gap:4px;padding:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;background:var(--panel);padding:8px 12px;border-radius:6px}
+header h1{font-size:18px;margin:0 8px 0 0}
+button{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:4px 11px;min-height:30px;cursor:pointer}
+button:hover{background:var(--btnh)} button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1a1a1a;font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ref);outline-offset:1px}
+.main{display:grid;grid-template-columns:1fr 340px;gap:4px;min-height:0}
+.vp{position:relative;background:#f7f7f4;border-radius:6px;overflow:hidden;min-height:300px;touch-action:none}
+.vp canvas{display:block}
+.lbl{position:absolute;transform:translate(-50%,-140%);font-family:"Cambria Math","Cambria","Times New Roman",serif;font-size:17px;pointer-events:none;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff}
+.banner{position:absolute;left:12px;top:10px;right:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.chip{font-size:13px;font-weight:600;padding:3px 9px;border-radius:12px;background:rgba(30,34,39,.82);color:#fff}
+.chip.b{background:#e5891d;color:#1a1a1a}.chip.f{background:#2b7bd6}.chip.ok{background:#3c9a3c}.chip.no{background:#c0392b}
+.legend{position:absolute;left:12px;bottom:10px;font-size:13px;color:#333;background:rgba(255,255,255,.85);padding:6px 9px;border-radius:5px;pointer-events:none}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin:0 4px 0 10px}
+.legend i:first-child{margin-left:0}
+.hint{position:absolute;right:12px;bottom:10px;font-size:13px;color:#555;background:rgba(255,255,255,.85);padding:4px 9px;border-radius:5px;pointer-events:none}
+.side{background:var(--panel);border-radius:6px;padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.side h2{margin:0;font-size:19px}
+.step{background:var(--card);border-radius:6px;padding:10px 12px;border-left:4px solid var(--accent)}
+.step .k{font-size:12.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.step .t{font-size:16px;line-height:1.38;margin-top:4px}
+.formula{font-family:"Cambria Math","Cambria","Times New Roman",serif;font-size:16.5px;background:var(--card);border-radius:5px;padding:8px 10px;text-align:center;line-height:1.5}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.ctl label{font-weight:600}
+.ctl output{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.ctl input{grid-column:1/3;width:100%;accent-color:var(--accent)}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.stats{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:1.55;background:var(--card);border-radius:5px;padding:8px 10px;white-space:pre}
+ol.outline{margin:0;padding-left:20px;font-size:14px;line-height:1.45;color:var(--muted)}
+ol.outline li.cur{color:var(--text);font-weight:700}
+.chk{display:flex;gap:8px;align-items:center;font-weight:600}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+@media (max-width:880px){ .app{height:auto;min-height:100%} .main{grid-template-columns:1fr} .vp{height:60vh} }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <a href="index.html" style="color:var(--muted);font-size:14px;text-decoration:none;font-weight:600">← Home</a>
+    <h1>FABRIK — step by step</h1>
+  <div class="row">
+    <button id="back" title="Previous step (←)">◀ Back</button>
+    <button id="next" class="primary" title="Next step (→ or space)">Next ▶</button>
+    <button id="play">▶ Play</button>
+    <button id="pass" title="Run to the end of the current pass">⏭ End of pass</button>
+    <button id="solve" title="Run until solved">⏩ Solve</button>
+    <button id="reset" title="Back to the initial chain">↺ Reset</button>
+    <button id="rand">Random chain</button>
+    <button id="theme" title="Light / dark panel">◐</button>
+  </div>
+</header>
+<div class="main">
+  <div class="vp" id="vp">
+    <div class="banner" id="banner"></div>
+    <div class="legend"><i style="background:#9aa0a6"></i>previous positions<i style="background:#e5891d"></i>backward pass (p′)<i style="background:#2b7bd6"></i>forward pass (p″)<i style="background:#d93b30"></i>target t</div>
+    <div class="hint">drag the red target or the grey root · ← → to step</div>
+  </div>
+  <aside class="side">
+    <h2>What happens now</h2>
+    <div class="step"><div class="k" id="stepK"></div><div class="t" id="stepT"></div></div>
+    <div class="formula" id="formula"></div>
+    <div class="stats" id="stats"></div>
+    <div>
+      <b>The algorithm</b>
+      <ol class="outline" id="outline">
+        <li data-p="check">Check if the target is reachable</li>
+        <li data-p="backward">Backward reaching: put the end effector on the target, then each joint on the line towards the previous one</li>
+        <li data-p="forward">Forward reaching: put the root back on its base, then each joint on the line towards the next one</li>
+        <li data-p="test">Close enough? Stop; otherwise repeat 2–3</li>
+      </ol>
+    </div>
+    <div class="ctl"><label for="nj">Number of joints</label><output id="oNj"></output><input type="range" id="nj" min="3" max="8" value="5"></div>
+    <div class="ctl"><label for="tol">Tolerance ε</label><output id="oTol"></output><input type="range" id="tol" min="-4" max="-1" step="0.5" value="-2"></div>
+    <div class="ctl"><label for="maxIt">Maximum iterations</label><output id="oMax"></output><input type="range" id="maxIt" min="1" max="30" value="10"></div>
+    <div class="ctl"><label for="speed">Play speed (steps / s)</label><output id="oSpeed"></output><input type="range" id="speed" min="0.5" max="8" step="0.5" value="1.5"></div>
+    <label class="chk"><input type="checkbox" id="showCons" checked> Show construction lines and circles</label>
+    <label class="chk"><input type="checkbox" id="showGhost" checked> Show the chain before the pass</label>
+  </aside>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+const SUB = "₀₁₂₃₄₅₆₇₈₉", sub = k => String(k).split("").map(c=>SUB[+c]).join("");
+const V = (x,y) => new THREE.Vector2(x,y);
+const COL = { ghost:0x9aa0a6, back:0xe5891d, fwd:0x2b7bd6, tgt:0xd93b30, root:0x2f9e7e, cons:0x6b7280, ok:0x3c9a3c };
+
+/* ------------ state ------------ */
+let n = 5;                 // joints p1..pn (root = p1)
+let init = [], base, target, d = [];
+let S = null;              // current state of the step machine
+let history = [];
+let EPS = 0.01, MAXIT = 10;
+
+function makeChain(random){
+  init = []; d = [];
+  let p = V(0,0), a = Math.PI/2;
+  init.push(p.clone());
+  for (let i=1;i<n;i++){
+    const len = 1.0 + (random ? Math.random()*0.5 : 0.15*((i%2)?1:-1));
+    a += random ? (Math.random()-0.5)*1.4 : (i===1?-0.35:-0.45);
+    p = p.clone().add(V(Math.cos(a)*len, Math.sin(a)*len));
+    init.push(p);
+  }
+  for (let i=0;i<n-1;i++) d.push(init[i].distanceTo(init[i+1]));
+  base = init[0].clone();
+  if (!target || random) target = random ? V(1.2+Math.random()*2.0, -1.2+Math.random()*2.6) : V(3.0, -1.0);
+}
+const reach = () => d.reduce((a,b)=>a+b,0);
+
+function startState(){
+  return { pos: init.map(p=>p.clone()), prev: init.map(p=>p.clone()), done: [], phase:"check", k:-1, iter:0, cons:null, msg:null, final:null };
+}
+function clone(s){ return { pos:s.pos.map(p=>p.clone()), prev:s.prev.map(p=>p.clone()), done:s.done.slice(), phase:s.phase, k:s.k, iter:s.iter, cons:s.cons?{...s.cons, a:s.cons.a.clone(), b:s.cons.b.clone(), c:s.cons.c?s.cons.c.clone():null}:null, msg:s.msg, final:s.final }; }
+const err = s => s.pos[n-1].distanceTo(target);
+
+/* One call = one visible step. Returns the new state. */
+function step(s0){
+  const s = clone(s0); s.cons = null;
+  if (s.phase === "check"){
+    const dist = base.distanceTo(target), R = reach();
+    if (dist > R){
+      s.phase = "unreach"; s.k = 0; s.prev = s.pos.map(p=>p.clone()); s.done = [0];
+      s.msg = ["Target unreachable", `The target is ${dist.toFixed(2)} from the root, but the chain is only ${R.toFixed(2)} long. Best we can do: stretch the chain straight towards the target, one joint at a time.`];
+      return s;
+    }
+    if (err(s) < EPS){ s.phase = "solved"; s.final = "tol"; s.msg = ["Already there", "The end effector is already within ε of the target."]; return s; }
+    s.phase = "backward"; s.k = n-1; s.iter = 1; s.prev = s.pos.map(p=>p.clone()); s.done = [];
+    s.pos[n-1] = target.clone(); s.done.push(n-1);
+    s.cons = { type:"move", a:s.prev[n-1].clone(), b:target.clone() };
+    s.msg = [`Iteration ${s.iter} · backward · step 1 of ${n}`, `The target is reachable (distance ${dist.toFixed(2)} ≤ total length ${R.toFixed(2)}). Start the backward pass: move the end effector p${sub(n)} directly onto the target: p′${sub(n)} = t.`];
+    return s;
+  }
+  if (s.phase === "unreach"){
+    const i = s.k;   // place joint i+1 on the line from p_i to the target
+    const pi = s.pos[i], lam = d[i]/target.distanceTo(pi);
+    const np = pi.clone().multiplyScalar(1-lam).add(target.clone().multiplyScalar(lam));
+    s.cons = { type:"line", a:pi.clone(), b:target.clone(), c:np.clone(), r:d[i], from:"p" };
+    s.pos[i+1] = np; s.done.push(i+1); s.k++;
+    s.msg = [`Unreachable · step ${i+1} of ${n-1}`, `Place p${sub(i+2)} on the line from p${sub(i+1)} towards the target, at distance d${sub(i+1)} = ${d[i].toFixed(2)} (the length of the bone).`];
+    if (s.k >= n-1){ s.phase = "solved"; s.final = "unreach"; }
+    return s;
+  }
+  if (s.phase === "backward"){
+    const i = s.k - 1;      // new joint to place: i, anchored on i+1 (already placed)
+    const anchor = s.pos[i+1], old = s.pos[i];
+    const dir = old.clone().sub(anchor).normalize();
+    const np = anchor.clone().add(dir.multiplyScalar(d[i]));
+    s.cons = { type:"line", a:anchor.clone(), b:old.clone(), c:np.clone(), r:d[i], from:"back" };
+    s.pos[i] = np; s.done.push(i); s.k = i;
+    const idx = n - i;
+    s.msg = [`Iteration ${s.iter} · backward · step ${idx} of ${n}`, `Draw the line from p′${sub(i+2)} to the old joint p${sub(i+1)}. Place p′${sub(i+1)} on that line at distance d${sub(i+1)} = ${d[i].toFixed(2)} from p′${sub(i+2)}: the bone keeps its length.`];
+    if (i === 0){
+      s.msg[1] += ` The root has now moved away from its base: the forward pass will fix this.`;
+      s.phase = "backEnd";
+    }
+    return s;
+  }
+  if (s.phase === "backEnd"){
+    s.phase = "forward"; s.prev = s.pos.map(p=>p.clone()); s.done = [0];
+    s.cons = { type:"move", a:s.pos[0].clone(), b:base.clone() };
+    const drift = s.pos[0].distanceTo(base);
+    s.pos[0] = base.clone(); s.k = 0;
+    s.msg = [`Iteration ${s.iter} · forward · step 1 of ${n}`, `Start the forward pass: the root drifted by ${drift.toFixed(2)}. Put it back on its base: p″${sub(1)} = b.`];
+    return s;
+  }
+  if (s.phase === "forward"){
+    const i = s.k + 1;   // new joint i, anchored on i-1
+    const anchor = s.pos[i-1], old = s.pos[i];
+    const dir = old.clone().sub(anchor).normalize();
+    const np = anchor.clone().add(dir.multiplyScalar(d[i-1]));
+    s.cons = { type:"line", a:anchor.clone(), b:old.clone(), c:np.clone(), r:d[i-1], from:"fwd" };
+    s.pos[i] = np; s.done.push(i); s.k = i;
+    s.msg = [`Iteration ${s.iter} · forward · step ${i+1} of ${n}`, `Draw the line from p″${sub(i)} to p′${sub(i+1)}. Place p″${sub(i+1)} on it at distance d${sub(i)} = ${d[i-1].toFixed(2)} from p″${sub(i)}.`];
+    if (i === n-1) s.phase = "test";
+    return s;
+  }
+  if (s.phase === "test"){
+    const e = err(s);
+    if (e < EPS){ s.phase = "solved"; s.final = "tol"; s.msg = ["Converged", `End effector to target distance = ${e.toExponential(2)} < ε = ${EPS}. Done after ${s.iter} iteration${s.iter>1?"s":""}.`]; return s; }
+    if (s.iter >= MAXIT){ s.phase = "solved"; s.final = "max"; s.msg = ["Stopped", `Distance still ${e.toExponential(2)} ≥ ε, but the maximum of ${MAXIT} iterations has been reached.`]; return s; }
+    s.phase = "backward"; s.iter++; s.prev = s.pos.map(p=>p.clone()); s.done = [n-1];
+    s.cons = { type:"move", a:s.pos[n-1].clone(), b:target.clone() };
+    s.pos[n-1] = target.clone(); s.k = n-1;
+    s.msg = [`Iteration ${s.iter} · backward · step 1 of ${n}`, `Distance ${e.toExponential(2)} is still above ε: repeat. Move the end effector onto the target again: p′${sub(n)} = t.`];
+    return s;
+  }
+  return s;   // solved: nothing more
+}
+
+/* ------------ three.js scene ------------ */
+const vp = $("vp");
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+vp.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf7f7f4);
+const cam = new THREE.OrthographicCamera(-5,5,5,-5,-10,10); cam.position.z = 5;
+const grid = new THREE.GridHelper(40, 80, 0xe0e0da, 0xe9e9e4); grid.rotation.x = Math.PI/2; grid.position.z = -2; scene.add(grid);
+let dyn = new THREE.Group(); scene.add(dyn);
+const labels = [];
+
+function disk(p, r, col, z=0.5){ const m = new THREE.Mesh(new THREE.CircleGeometry(r, 32), new THREE.MeshBasicMaterial({color:col})); m.position.set(p.x,p.y,z); dyn.add(m); return m; }
+function ring(p, r, col, z=0.4, op=1){ const m = new THREE.Mesh(new THREE.RingGeometry(r*0.62, r, 32), new THREE.MeshBasicMaterial({color:col, transparent:op<1, opacity:op})); m.position.set(p.x,p.y,z); dyn.add(m); }
+function seg(a, b, col, w, z=0.1, op=1){
+  const dx = b.x-a.x, dy = b.y-a.y, L = Math.hypot(dx,dy); if (L < 1e-6) return;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(L, w), new THREE.MeshBasicMaterial({color:col, transparent:op<1, opacity:op}));
+  m.position.set((a.x+b.x)/2, (a.y+b.y)/2, z); m.rotation.z = Math.atan2(dy,dx); dyn.add(m);
+}
+function dashed(a, b, col, z=0.2){
+  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x,a.y,z), new THREE.Vector3(b.x,b.y,z)]);
+  const l = new THREE.Line(g, new THREE.LineDashedMaterial({color:col, dashSize:0.12, gapSize:0.08})); l.computeLineDistances(); dyn.add(l);
+}
+function circle(c, r, col, z=0.15){
+  const pts = []; for (let i=0;i<=96;i++){ const a = i/96*Math.PI*2; pts.push(new THREE.Vector3(c.x+r*Math.cos(a), c.y+r*Math.sin(a), z)); }
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({color:col, dashSize:0.08, gapSize:0.06})); l.computeLineDistances(); dyn.add(l);
+}
+function arrow(a, b, col){
+  dashed(a, b, col, 0.25);
+  const dir = b.clone().sub(a); if (dir.length() < 1e-4) return;
+  const ang = Math.atan2(dir.y, dir.x), h = new THREE.Mesh(new THREE.CircleGeometry(0.11, 3), new THREE.MeshBasicMaterial({color:col}));
+  h.position.set(b.x - Math.cos(ang)*0.12, b.y - Math.sin(ang)*0.12, 0.3); h.rotation.z = ang; dyn.add(h);
+}
+function label(p, html, col, dy=0){ labels.push({p, html, col, dy}); }
+
+function draw(){
+  dyn.children.slice().forEach(c=>{ dyn.remove(c); c.geometry && c.geometry.dispose(); });
+  labels.length = 0;
+  const s = S, unit = (cam.top - cam.bottom)/vp.clientHeight;   // world units per pixel
+  const jr = 9*unit, bw = 6*unit;
+  const passCol = (s.phase==="forward"||s.phase==="test"||(s.phase==="solved"&&s.final!=="unreach"&&s.iter>0)) ? COL.fwd : COL.back;
+  const prime = (s.phase==="forward"||s.phase==="test"||s.phase==="solved") ? "″" : "′";
+  // reachable circle
+  if ($("showCons").checked) circle(base, reach(), 0xc9ccd1, -0.5);
+  // base
+  const bm = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.18), new THREE.MeshBasicMaterial({color:COL.root})); bm.position.set(base.x, base.y-0.17, 0.05); dyn.add(bm);
+  label(base, "b", "#2f9e7e", -4.2);
+  // ghost chain (positions before this pass)
+  if ($("showGhost").checked && s.phase !== "check"){
+    for (let i=0;i<n-1;i++) seg(s.prev[i], s.prev[i+1], COL.ghost, bw*0.6, 0.05, 0.55);
+    for (let i=0;i<n;i++){ disk(s.prev[i], jr*0.75, COL.ghost, 0.3); }
+  }
+  // construction
+  if (s.cons && $("showCons").checked){
+    const c = s.cons;
+    if (c.type === "move") arrow(c.a, c.b, 0x444444);
+    else { dashed(c.a, c.b, COL.cons); circle(c.a, c.r, passCol===COL.fwd?COL.fwd:COL.back); }
+  }
+  // current chain: bones between consecutive joints
+  const isDone = i => s.done.includes(i);
+  for (let i=0;i<n-1;i++){
+    const both = isDone(i) && isDone(i+1);
+    if (s.phase === "check") seg(s.pos[i], s.pos[i+1], 0x4b5563, bw);
+    else if (both) seg(s.pos[i], s.pos[i+1], s.phase==="unreach"||s.final==="unreach" ? COL.back : passCol, bw, 0.12);
+  }
+  // joints
+  for (let i=0;i<n;i++){
+    const p = s.pos[i];
+    if (s.phase === "check"){ disk(p, jr, i===0?COL.root:0x4b5563); label(p, "p"+sub(i+1), "#222"); continue; }
+    if (isDone(i)){
+      const newest = s.cons && s.cons.c && s.cons.c.distanceTo(p) < 1e-9 || (s.cons && s.cons.type==="move" && s.cons.b.distanceTo(p)<1e-9);
+      const col = s.phase==="unreach"||s.final==="unreach" ? COL.back : passCol;
+      disk(p, jr*(newest?1.35:1), col, 0.6); if (newest) ring(p, jr*2.1, col, 0.55, 0.45);
+      label(p, "p" + (s.phase==="unreach"||s.final==="unreach" ? "" : prime) + sub(i+1), "#"+col.toString(16).padStart(6,"0"));
+    } else if (!$("showGhost").checked){ disk(p, jr*0.75, COL.ghost, 0.3); }
+    if (!isDone(i) && $("showGhost").checked) label(p, "p" + (prime==="″" ? "′" : "") + sub(i+1), "#7a8088");
+  }
+  // target
+  disk(target, jr*1.25, COL.tgt, 0.7); label(target, "t", "#d93b30", -2.6);
+  renderer.render(scene, cam); placeLabels(); updatePanel();
+}
+
+const lblLayer = document.createElement("div"); lblLayer.style.cssText = "position:absolute;inset:0;pointer-events:none"; vp.appendChild(lblLayer);
+function placeLabels(){
+  lblLayer.innerHTML = "";
+  const W = vp.clientWidth, H = vp.clientHeight;
+  labels.forEach(l => {
+    const v = new THREE.Vector3(l.p.x, l.p.y, 0).project(cam);
+    const el = document.createElement("div"); el.className = "lbl"; el.textContent = l.html; el.style.color = l.col;
+    el.style.left = ((v.x+1)/2*W) + "px"; el.style.top = ((1-v.y)/2*H - l.dy*10) + "px";
+    lblLayer.appendChild(el);
+  });
+}
+
+function fitCamera(){
+  const W = vp.clientWidth, H = vp.clientHeight; renderer.setSize(W, H);
+  const R = reach() + 0.8, aspect = W/H;
+  let h = 2*R*0.95, w = h*aspect; if (w < 2*R + 1) { w = 2*R + 1; h = w/aspect; }
+  const cx = base.x + R*0.35, cy = base.y + R*0.1;
+  cam.left = cx - w/2; cam.right = cx + w/2; cam.top = cy + h/2; cam.bottom = cy - h/2; cam.updateProjectionMatrix();
+}
+
+/* ------------ panel ------------ */
+const FORM = {
+  check: "dist(b, t) ≤ d₁ + d₂ + … + dₙ₋₁ ?",
+  unreach: "pᵢ₊₁ = pᵢ + dᵢ · (t − pᵢ) / |t − pᵢ|",
+  backward: "p′ᵢ = p′ᵢ₊₁ + dᵢ · (pᵢ − p′ᵢ₊₁) / |pᵢ − p′ᵢ₊₁|",
+  forward: "p″ᵢ₊₁ = p″ᵢ + dᵢ · (p′ᵢ₊₁ − p″ᵢ) / |p′ᵢ₊₁ − p″ᵢ|",
+  test: "|p″ₙ − t| < ε ?"
+};
+function updatePanel(){
+  const s = S;
+  let ph = s.phase;
+  if (ph==="backEnd") ph = "backward";
+  if (ph==="test" && !s.msg) ph = "forward";
+  const key = s.phase==="check" ? "check" : s.phase==="unreach"||s.final==="unreach" ? "unreach" : s.phase==="solved" ? "test" : (s.phase==="test" ? "forward" : ph);
+  $("formula").textContent = FORM[key] || "";
+  const msg = s.msg || ["Initial configuration", `A chain of ${n} joints (${n-1} bones). The root p${sub(1)} is fixed on the base b; the goal is to bring the end effector p${sub(n)} onto the target t. Press Next.`];
+  $("stepK").textContent = msg[0]; $("stepT").textContent = msg[1];
+  const e = err(s);
+  $("stats").textContent = `iteration      ${s.iter} / ${MAXIT}\n|pₙ − t|        ${e.toFixed(4)}\nε              ${EPS}\nchain length   ${reach().toFixed(2)}\nroot ↔ base    ${s.pos[0].distanceTo(base).toFixed(3)}`;
+  const outlineKey = s.phase==="check" ? "check" : (s.phase==="backward"||s.phase==="backEnd"||s.phase==="unreach") ? "backward" : (s.phase==="forward") ? "forward" : "test";
+  document.querySelectorAll("#outline li").forEach(li => li.classList.toggle("cur", li.dataset.p === outlineKey));
+  // banner chips
+  const b = $("banner"); b.innerHTML = "";
+  const chip = (t, c) => { const e = document.createElement("span"); e.className = "chip " + (c||""); e.textContent = t; b.appendChild(e); };
+  if (s.iter) chip("iteration " + s.iter);
+  if (s.phase==="backward"||s.phase==="backEnd") chip("backward reaching", "b");
+  if (s.phase==="forward"||s.phase==="test") chip("forward reaching", "f");
+  if (s.phase==="unreach") chip("target unreachable", "no");
+  if (s.phase==="solved") chip(s.final==="tol" ? "converged ✓" : s.final==="max" ? "max iterations reached" : "chain stretched (unreachable)", s.final==="tol" ? "ok" : "no");
+  $("back").disabled = history.length === 0;
+  ["next","pass","solve","play"].forEach(id => $(id).disabled = s.phase === "solved");
+}
+
+/* ------------ controls ------------ */
+function go(){ if (S.phase === "solved") return false; history.push(S); S = step(S); draw(); return true; }
+function reset(){ stop(); S = startState(); history = []; fitCamera(); draw(); }
+$("next").onclick = () => { stop(); go(); };
+$("back").onclick = () => { stop(); if (history.length){ S = history.pop(); draw(); } };
+$("pass").onclick = () => { stop(); const startPhase = S.phase; let guard = 0;
+  const inBack = p => p==="backward"||p==="backEnd"||p==="check";
+  do { if (!go()) break; guard++; } while (guard < 100 && S.phase!=="solved" && ((inBack(startPhase) && inBack(S.phase)) || (startPhase==="forward" && S.phase==="forward") || (startPhase==="unreach" && S.phase==="unreach")));
+};
+$("solve").onclick = () => { stop(); let g = 0; while (S.phase !== "solved" && g++ < 2000) go(); };
+let timer = null;
+function stop(){ if (timer){ clearInterval(timer); timer = null; $("play").textContent = "▶ Play"; } }
+$("play").onclick = () => {
+  if (timer){ stop(); return; }
+  $("play").textContent = "❚❚ Pause";
+  timer = setInterval(() => { if (!go()) stop(); }, 1000/(+$("speed").value));
+};
+$("speed").oninput = () => { $("oSpeed").textContent = $("speed").value; if (timer){ stop(); $("play").click(); } };
+$("reset").onclick = reset;
+$("rand").onclick = () => { makeChain(true); reset(); };
+$("nj").oninput = () => { n = +$("nj").value; $("oNj").textContent = n; makeChain(false); reset(); };
+function fmt(){ EPS = +(10**(+$("tol").value)).toPrecision(2); $("oTol").textContent = EPS; MAXIT = +$("maxIt").value; $("oMax").textContent = MAXIT; }
+$("tol").oninput = () => { fmt(); draw(); };
+$("maxIt").oninput = () => { fmt(); draw(); };
+$("showCons").onchange = draw; $("showGhost").onchange = draw;
+$("theme").onclick = () => { const r = document.documentElement; const dark = getComputedStyle(r).getPropertyValue("--bg").trim()==="#1d1d1d"; r.setAttribute("data-theme", dark?"light":"dark"); };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight" || e.key === " "){ e.preventDefault(); stop(); go(); }
+  if (e.key === "ArrowLeft"){ e.preventDefault(); $("back").click(); }
+});
+
+/* drag target or root */
+let drag = null;
+function worldFromEvent(ev){ const r = renderer.domElement.getBoundingClientRect(); return V(cam.left + (ev.clientX-r.left)/r.width*(cam.right-cam.left), cam.top - (ev.clientY-r.top)/r.height*(cam.top-cam.bottom)); }
+vp.addEventListener("pointerdown", ev => {
+  const w = worldFromEvent(ev), tol = 18*(cam.top-cam.bottom)/vp.clientHeight;
+  if (w.distanceTo(target) < tol) drag = "t"; else if (w.distanceTo(base) < tol) drag = "b"; else return;
+  vp.setPointerCapture(ev.pointerId);
+});
+vp.addEventListener("pointermove", ev => {
+  const w = worldFromEvent(ev), tol = 18*(cam.top-cam.bottom)/vp.clientHeight;
+  vp.style.cursor = drag || w.distanceTo(target) < tol || w.distanceTo(base) < tol ? "grab" : "default";
+  if (!drag) return;
+  if (drag === "t") target = w;
+  else { const off = w.clone().sub(base); init.forEach(p => p.add(off)); base = w; }
+  stop(); S = startState(); history = []; draw();
+});
+const endDrag = () => { if (drag === "b") fitCamera(), draw(); drag = null; };
+vp.addEventListener("pointerup", endDrag); vp.addEventListener("pointercancel", endDrag);
+
+window.addEventListener("resize", () => { fitCamera(); draw(); });
+if (window.ResizeObserver) new ResizeObserver(() => { fitCamera(); draw(); }).observe(vp);
+
+/* ------------ go ------------ */
+$("oNj").textContent = n; $("oSpeed").textContent = $("speed").value; fmt();
+makeChain(false); reset();
+})();
+</script>
+</body>
+</html>

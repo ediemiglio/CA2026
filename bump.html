@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bump & Displacement Lab — Computer Animation, Lecture 7</title>
+<meta name="claude:search" content="One height texture used four ways on a 3D object: bump mapping, normal mapping, displacement and displacement plus bump, with an orbiting light and the baked height and normal maps.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#1d2126; --panel:#262b31; --panel2:#2e343b; --line:#3a414a; --txt:#e6e8eb; --mut:#9aa3ad; --or:#E87D0D; --bl:#4f8fd8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.35 Calibri, Carlito, "Segoe UI", Arial, sans-serif; overflow:hidden; }
+  #panel { position:absolute; left:0; top:0; bottom:0; width:290px; background:var(--panel); border-right:1px solid var(--line); padding:14px 16px; overflow-y:auto; }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--mut); font-size:12.5px; margin-bottom:12px; }
+  h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:16px 0 6px; border-top:1px solid var(--line); padding-top:10px; }
+  label { display:block; margin:7px 0 2px; font-size:13px; }
+  select, button { width:100%; background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:5px 6px; font:inherit; }
+  button { cursor:pointer; margin-top:4px; } button:hover { border-color:var(--or); }
+  .row { display:flex; gap:6px; } .row button { flex:1; }
+  input[type=range] { width:100%; } .or input[type=range] { accent-color:var(--or); } .bl input[type=range] { accent-color:var(--bl); }
+  .val { float:right; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .chk { display:flex; align-items:center; gap:6px; margin:6px 0; font-size:13px; } .chk input { margin:0; }
+  .modes { display:grid; grid-template-columns:1fr 1fr; gap:4px; } .modes button { margin:0; font-size:13px; } .modes button.on { background:var(--or); color:#111; border-color:var(--or); }
+  #view { position:absolute; left:290px; right:0; top:0; bottom:0; }
+  #hud { position:absolute; left:306px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:9px 12px; max-width:470px; pointer-events:none; }
+  #hud b { color:var(--or); } #hud .m { color:var(--mut); font-size:12.5px; margin-top:3px; } #hud .s { margin-top:4px; font-size:12.5px; }
+  #maps { position:absolute; right:12px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:8px; display:flex; gap:8px; }
+  #maps div { font-size:12px; color:var(--mut); text-align:center; } #maps canvas { display:block; width:150px; height:150px; image-rendering:pixelated; margin-top:3px; border:1px solid var(--line); }
+  .note { color:var(--mut); font-size:12px; margin-top:8px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="panel">
+  <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Bump &amp; Displacement Lab</h1>
+  <div class="sub">One height function h(u, v), four ways to use it</div>
+
+  <h2>Mode</h2>
+  <div class="modes" id="modes">
+    <button data-m="0">Smooth</button><button data-m="1">Bump</button>
+    <button data-m="2">Normal map</button><button data-m="3">Displacement</button>
+    <button data-m="4" style="grid-column:span 2">Displacement + bump</button>
+  </div>
+
+  <h2>Height texture (design)</h2>
+  <select id="pat"><option value="0">Bricks</option><option value="1">Waves</option><option value="2">Cells (Voronoi)</option><option value="3">Dimples</option><option value="4">Noise (fBm)</option></select>
+  <div class="or">
+    <label>Strength (height in m) <span class="val" id="strv"></span></label><input id="str" type="range" min="0" max="0.25" step="0.005" value="0.08">
+    <label>Repeats <span class="val" id="repv"></span></label><input id="rep" type="range" min="1" max="12" step="1" value="4">
+  </div>
+
+  <h2>Object and sampling (numerical)</h2>
+  <select id="obj"><option value="plane">Tilted plane</option><option value="sphere">Sphere</option><option value="torus">Torus</option></select>
+  <div class="bl">
+    <label>Mesh resolution <span class="val" id="resv"></span></label><input id="res" type="range" min="3" max="9" step="1" value="5">
+    <label>Normal-map resolution <span class="val" id="nmv"></span></label><input id="nm" type="range" min="4" max="10" step="1" value="8">
+  </div>
+  <div class="chk"><input type="checkbox" id="wire"><span>wireframe</span></div>
+
+  <h2>Light</h2>
+  <label>Azimuth <span class="val" id="azv"></span></label><input id="az" type="range" min="0" max="360" step="1" value="40">
+  <label>Elevation <span class="val" id="elv"></span></label><input id="el" type="range" min="2" max="90" step="1" value="25">
+  <div class="chk"><input type="checkbox" id="orbit" checked><span>light orbits</span></div>
+  <div class="note">Bump and normal map change only the normal used for lighting: look at the silhouette and the shadow terminator. Displacement moves the vertices, so it needs enough of them: lower the mesh resolution and the detail disappears (the height texture is sampled only at the vertices).</div>
+</div>
+<div id="view"></div>
+<div id="hud"><b id="hn"></b><div class="m" id="hm"></div><div class="s" id="hs"></div></div>
+<div id="maps"><div>height map h(u, v)<canvas id="hc" width="256" height="256"></canvas></div><div>normal map (baked)<canvas id="nc" width="256" height="256"></canvas></div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ------------------------------------------------------------ the height function, identical in GLSL and JS
+const GLSL_H = `
+  uint hsh(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+  float rnd(vec2 c) { uvec2 q = uvec2(c + 4096.0); return float(hsh(q.x * 1664525u + hsh(q.y + 1013904223u))) / 4294967295.0; }
+  float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(rnd(i), rnd(i + vec2(1, 0)), u.x), mix(rnd(i + vec2(0, 1)), rnd(i + vec2(1, 1)), u.x), u.y); }
+  float H(vec2 uv, int pat) {
+    if (pat == 0) { vec2 p = uv * vec2(2.0, 4.0); if (mod(floor(p.y), 2.0) > 0.5) p.x += 0.5; vec2 f = fract(p);
+      float e = min(min(f.x, 1.0 - f.x) * 2.0, min(f.y, 1.0 - f.y)); return smoothstep(0.03, 0.09, e) * (0.93 + 0.07 * vnoise(uv * 10.0)); }
+    if (pat == 1) return 0.5 + 0.5 * sin(6.2831853 * (uv.x * 2.0 + 0.25 * sin(6.2831853 * uv.y)));
+    if (pat == 2) { vec2 p = uv * 3.0, i = floor(p), f = fract(p); float d1 = 9.0, d2 = 9.0;
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y); vec2 o = vec2(rnd(i + g), rnd(i + g + 57.0));
+        float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      return smoothstep(0.0, 0.25, d2 - d1); }
+    if (pat == 3) { vec2 f = fract(uv * 3.0) - 0.5; return smoothstep(0.18, 0.36, length(f)); }
+    float s = 0.0, a = 0.5; vec2 p = uv * 4.0; for (int o = 0; o < 5; o++) { s += a * vnoise(p); p *= 2.0; a *= 0.5; } return s / 0.97;
+  }`;
+function hsh(x) { x >>>= 0; x ^= x >>> 16; x = Math.imul(x, 0x7feb352d) >>> 0; x ^= x >>> 15; x = Math.imul(x, 0x846ca68b) >>> 0; x ^= x >>> 16; return x >>> 0; }
+function rnd(cx, cy) { const qx = (cx + 4096) >>> 0, qy = (cy + 4096) >>> 0; return hsh((Math.imul(qx, 1664525) + hsh(qy + 1013904223)) >>> 0) / 4294967295; }
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const fr = x => x - Math.floor(x);
+function vnoise(x, y) { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return (rnd(ix, iy) * (1 - u) + rnd(ix + 1, iy) * u) * (1 - v) + (rnd(ix, iy + 1) * (1 - u) + rnd(ix + 1, iy + 1) * u) * v; }
+function Hjs(u, v, pat) {
+  if (pat === 0) { let px = u * 2, py = v * 4; if (Math.floor(py) % 2 === 1) px += 0.5; const fx = fr(px), fy = fr(py);
+    const e = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy)); return sm(0.03, 0.09, e) * (0.93 + 0.07 * vnoise(u * 10, v * 10)); }
+  if (pat === 1) return 0.5 + 0.5 * Math.sin(2 * Math.PI * (u * 2 + 0.25 * Math.sin(2 * Math.PI * v)));
+  if (pat === 2) { const px = u * 3, py = v * 3, ix = Math.floor(px), iy = Math.floor(py), fx = px - ix, fy = py - iy; let d1 = 9, d2 = 9;
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const ox = rnd(ix + x, iy + y), oy = rnd(ix + x + 57, iy + y + 57);
+      const d = Math.hypot(x + ox - fx, y + oy - fy); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    return sm(0, 0.25, d2 - d1); }
+  if (pat === 3) { const fx = fr(u * 3) - 0.5, fy = fr(v * 3) - 0.5; return sm(0.18, 0.36, Math.hypot(fx, fy)); }
+  let s = 0, a = 0.5, px = u * 4, py = v * 4; for (let o = 0; o < 5; o++) { s += a * vnoise(px, py); px *= 2; py *= 2; a *= 0.5; } return s / 0.97;
+}
+
+// ------------------------------------------------------------ scene
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias:true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d2126);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100); camera.position.set(0, 1.6, 5.4);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const normalTex = new THREE.CanvasTexture(document.getElementById('nc')); normalTex.wrapS = normalTex.wrapT = THREE.RepeatWrapping; normalTex.colorSpace = THREE.NoColorSpace;
+
+const uniforms = { mode: { value: 1 }, pat: { value: 0 }, amp: { value: 0.08 }, uvScale: { value: new THREE.Vector2(4, 4) },
+  L: { value: new THREE.Vector3(1, 1, 1).normalize() }, nmap: { value: normalTex }, nmK: { value: 1 } };
+const mat = new THREE.ShaderMaterial({ uniforms,
+  vertexShader: `
+    uniform int mode; uniform int pat; uniform float amp; uniform vec2 uvScale;
+    varying vec3 vW; varying vec3 vN; varying vec2 vUV;
+    ${GLSL_H}
+    void main() {
+      vec2 uv2 = uv * uvScale; vec3 p = position;
+      if (mode >= 3) p += normal * amp * (H(uv2, pat) - 0.5);
+      vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vUV = uv2;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `
+    uniform int mode; uniform int pat; uniform float amp; uniform vec3 L; uniform sampler2D nmap; uniform float nmK;
+    varying vec3 vW; varying vec3 vN; varying vec2 vUV;
+    ${GLSL_H}
+    vec3 bumpN(vec3 p, vec3 n, float h) {            // surface-gradient bump mapping (Mikkelsen 2010)
+      vec3 sx = dFdx(p), sy = dFdy(p);
+      vec2 dh = vec2(H(vUV + dFdx(vUV), pat) - h, H(vUV + dFdy(vUV), pat) - h) * amp;
+      vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
+      vec3 g = sign(det) * (dh.x * r1 + dh.y * r2);
+      return normalize(abs(det) * n - g);
+    }
+    void main() {
+      vec3 n = normalize(vN);
+      if (mode == 3) n = normalize(cross(dFdx(vW), dFdy(vW)));               // geometric normal of the displaced triangles
+      if (!gl_FrontFacing) n = -n;
+      float h = H(vUV, pat);
+      if (mode == 1 || mode == 4) n = bumpN(vW, n, h);
+      if (mode == 2) {                                                         // tangent frame from derivatives (cotangent frame)
+        vec3 dp1 = dFdx(vW), dp2 = dFdy(vW); vec2 du1 = dFdx(vUV), du2 = dFdy(vUV);
+        vec3 p2 = cross(dp2, n), p1 = cross(n, dp1);
+        vec3 T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y;
+        float im = inversesqrt(max(dot(T, T), dot(B, B)));
+        vec3 t = texture(nmap, vUV).xyz * 2.0 - 1.0; t.xy *= nmK;
+        n = normalize(mat3(T * im, B * im, n) * normalize(t));
+      }
+      vec3 V = normalize(cameraPosition - vW);
+      float d = max(dot(n, L), 0.0); float s = pow(max(dot(reflect(-L, n), V), 0.0), 40.0) * 0.35;
+      vec3 base = vec3(0.80, 0.74, 0.66);
+      gl_FragColor = vec4(base * (0.12 + 0.95 * d) + s, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const wireMat = new THREE.ShaderMaterial({ uniforms, transparent: true, depthTest: true,
+  vertexShader: `uniform int mode; uniform int pat; uniform float amp; uniform vec2 uvScale; ${GLSL_H}
+    void main() { vec3 p = position; if (mode >= 3) p += normal * amp * (H(uv * uvScale, pat) - 0.5); p += normal * 0.002;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+  fragmentShader: `void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, 0.25); }`, wireframe: true });
+
+let mesh, wire;
+function geo() {
+  const n = 2 ** S.res;
+  if (S.obj === 'plane') { const g = new THREE.PlaneGeometry(3, 3, n, n); g.rotateX(-Math.PI / 2 + 0.25); return g; }
+  if (S.obj === 'sphere') return new THREE.SphereGeometry(1.2, n * 2, n);
+  return new THREE.TorusGeometry(1.0, 0.42, n, n * 2);
+}
+function rebuild() { if (mesh) { scene.remove(mesh, wire); mesh.geometry.dispose(); }
+  const g = geo(); mesh = new THREE.Mesh(g, mat); wire = new THREE.Mesh(g, wireMat); wire.visible = S.wire; scene.add(mesh, wire);
+  uniforms.uvScale.value.set(S.obj === 'plane' ? S.rep : S.rep * 2, S.rep); bake(); hud(); }
+
+// ------------------------------------------------------------ bake height + normal maps on the CPU (one tile)
+function bake() {
+  const hc = document.getElementById('hc').getContext('2d'), N = 2 ** S.nm, cv = document.getElementById('nc');
+  cv.width = cv.height = N; const nc = cv.getContext('2d');
+  const hi = hc.createImageData(256, 256);
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const h = Hjs(i / 256, 1 - j / 256, S.pat) * 255, k = (j * 256 + i) * 4; hi.data[k] = hi.data[k + 1] = hi.data[k + 2] = h; hi.data[k + 3] = 255; }
+  hc.putImageData(hi, 0, 0);
+  const ni = nc.createImageData(N, N), e = 1 / N, k = S.str * 6;          // slope scale: height (m) per uv unit, roughly
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const u = (i + 0.5) / N, v = 1 - (j + 0.5) / N;
+    const dx = (Hjs(u + e, v, S.pat) - Hjs(u - e, v, S.pat)) / (2 * e), dy = (Hjs(u, v + e, S.pat) - Hjs(u, v - e, S.pat)) / (2 * e);
+    let nx = -k * dx, ny = -k * dy, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const q = (j * N + i) * 4; ni.data[q] = (nx * 0.5 + 0.5) * 255; ni.data[q + 1] = (ny * 0.5 + 0.5) * 255; ni.data[q + 2] = (nz * 0.5 + 0.5) * 255; ni.data[q + 3] = 255;
+  }
+  nc.putImageData(ni, 0, 0);
+  normalTex.image = cv; normalTex.magFilter = THREE.LinearFilter; normalTex.needsUpdate = true;
+  const span = S.obj === 'plane' ? 3 / S.rep : 2 * Math.PI * 1.1 / (S.rep * 2);  // metres per uv unit
+  uniforms.nmK.value = 1 / (span * 6) * 1.0;
+}
+
+// ------------------------------------------------------------ UI
+const S = { mode: 1, pat: 0, str: 0.08, rep: 4, obj: 'plane', res: 5, nm: 8, wire: false, az: 40, el: 25, orbit: true };
+const INFO = [
+  ['Smooth', 'interpolated vertex normals only: the height texture is ignored.'],
+  ['Bump mapping', 'normal tilted per pixel by the gradient of h (Blinn 1978). Geometry unchanged: the silhouette stays smooth.'],
+  ['Normal mapping', 'normals pre-computed from h and stored as RGB in a texture (right), then rotated by the tangent frame. Same look as bump, one texture lookup; its own resolution limit.'],
+  ['Displacement', "vertices moved: p' = p + h(u,v)·s·n. Lighting uses the triangles' own normals: you see the mesh resolution."],
+  ['Displacement + bump', 'large shape from moved vertices, fine detail from the bump of the same h: the usual production recipe.'],
+];
+const $ = id => document.getElementById(id);
+function hud() { $('hn').textContent = INFO[S.mode][0]; $('hm').textContent = INFO[S.mode][1];
+  const g = mesh.geometry; $('hs').textContent = `mesh: ${g.attributes.position.count.toLocaleString()} vertices · normal map ${2 ** S.nm}² texels`; }
+function sync() {
+  for (const k of ['pat', 'str', 'rep', 'obj', 'res', 'nm', 'az', 'el']) $(k).value = S[k];
+  $('wire').checked = S.wire; $('orbit').checked = S.orbit;
+  $('strv').textContent = S.str.toFixed(3); $('repv').textContent = S.rep + '×'; $('resv').textContent = `${2 ** S.res} segments`;
+  $('nmv').textContent = `${2 ** S.nm}²`; $('azv').textContent = Math.round(S.az) + '°'; $('elv').textContent = S.el + '°';
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', +b.dataset.m === S.mode));
+  uniforms.mode.value = S.mode; uniforms.pat.value = S.pat; uniforms.amp.value = S.str;
+  if (wire) wire.visible = S.wire;
+}
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { S.mode = +b.dataset.m; sync(); hud(); });
+$('pat').onchange = e => { S.pat = +e.target.value; sync(); bake(); };
+$('obj').onchange = e => { S.obj = e.target.value; sync(); rebuild(); };
+$('str').oninput = e => { S.str = +e.target.value; sync(); bake(); };
+$('rep').oninput = e => { S.rep = +e.target.value; sync(); rebuild(); };
+$('res').oninput = e => { S.res = +e.target.value; sync(); rebuild(); };
+$('nm').oninput = e => { S.nm = +e.target.value; sync(); bake(); hud(); };
+$('az').oninput = e => { S.az = +e.target.value; sync(); };
+$('el').oninput = e => { S.el = +e.target.value; sync(); };
+$('wire').onchange = e => { S.wire = e.target.checked; sync(); };
+$('orbit').onchange = e => { S.orbit = e.target.checked; };
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize(); sync(); rebuild();
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta(); if (S.orbit) { S.az = (S.az + dt * 20) % 360; $('az').value = S.az; $('azv').textContent = Math.round(S.az) + '°'; }
+  const a = S.az * Math.PI / 180, e = S.el * Math.PI / 180; uniforms.L.value.set(Math.cos(e) * Math.sin(a), Math.sin(e), Math.cos(e) * Math.cos(a));
+  controls.update(); renderer.render(scene, camera);
+});
+window.__lab = { S, sync, rebuild, bake };
+</script>
+</body>
+</html>

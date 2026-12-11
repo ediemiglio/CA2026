@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Forces Lab — how coefficients shape motion</title>
+<meta name="claude:search" content="Five 3D physics scenes (gravity, spring and damper, friction, viscosity, centripetal force) with sliders for the coefficients and a live chart that keeps the previous run as a ghost.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e6e6e6; --panel:#f3f3f3; --line:#bdbdbd; --text:#1d1d1d; --muted:#5d5d5d; --graph:#fbfbfb; --grid:#e3e3e3;
+  --accent:#e5891d; --cur:#d4780f; --ghost:#9a9a9a; --ref:#2b7bd6; --btn:#d4d4d4; --btnh:#c4c4c4;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --graph:#232323; --grid:#303030; --accent:#f0a040; --cur:#f09a32; --ghost:#6f6f6f; --ref:#58a6ff; --btn:#3a3a3a; --btnh:#474747; }
+}
+:root[data-theme="dark"]{ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --graph:#232323; --grid:#303030; --accent:#f0a040; --cur:#f09a32; --ghost:#6f6f6f; --ref:#58a6ff; --btn:#3a3a3a; --btnh:#474747; }
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Barlow Semi Condensed","Segoe UI",system-ui,sans-serif;font-size:15px}
+.app{display:grid;grid-template-rows:auto 1fr;height:100%;gap:4px;padding:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--panel);padding:8px 12px;border-radius:6px}
+header h1{font-size:18px;margin:0 6px 0 0;font-weight:700}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+button,select{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:4px 11px;min-height:30px;cursor:pointer}
+button:hover,select:hover{background:var(--btnh)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ref);outline-offset:1px}
+button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
+.main{display:grid;grid-template-columns:1fr 330px;gap:4px;min-height:0}
+.left{display:grid;grid-template-rows:1.5fr 1fr;gap:4px;min-height:0}
+.vp{position:relative;background:#393939;border-radius:6px;overflow:hidden;min-height:220px}
+.vp canvas{display:block}
+.hud{position:absolute;left:10px;top:8px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;color:#eee;background:rgba(20,20,20,.6);padding:8px 10px;border-radius:5px;pointer-events:none;line-height:1.5;white-space:pre}
+.legend{position:absolute;right:10px;bottom:8px;font-size:13px;color:#ddd;background:rgba(20,20,20,.6);padding:6px 9px;border-radius:5px;pointer-events:none}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 5px 0 10px}
+.chart{position:relative;background:var(--graph);border-radius:6px;overflow:hidden;min-height:170px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctitle{position:absolute;left:54px;top:6px;font-size:13px;font-weight:600;pointer-events:none}
+.ckey{position:absolute;right:12px;top:6px;font-size:12.5px;color:var(--muted);pointer-events:none}
+.ckey i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+.side{background:var(--panel);border-radius:6px;padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.side h2{margin:0;font-size:19px}
+.formula{font-family:"Cambria Math","Cambria","Times New Roman",serif;font-size:21px;background:var(--graph);border-radius:5px;padding:8px 10px;text-align:center}
+.side p{margin:0;color:var(--muted);line-height:1.38;font-size:14px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.ctl label{font-weight:600}
+.ctl output{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.ctl input{grid-column:1/3;width:100%;accent-color:var(--accent)}
+.ctl small{grid-column:1/3;color:var(--muted);font-size:12.5px;margin-top:-2px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.readout{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;background:var(--graph);border-radius:5px;padding:8px 10px;line-height:1.55;white-space:pre-wrap}
+.try{border-left:0;background:var(--graph);border-radius:5px;padding:8px 10px}
+.try b{display:block;margin-bottom:3px}
+@media (max-width:860px){
+  .app{height:auto;min-height:100%}
+  .main{grid-template-columns:1fr}
+  .left{grid-template-rows:46vh 220px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a href="index.html" style="color:var(--muted);font-size:14px;text-decoration:none;font-weight:600">← Home</a>
+    <h1>Forces Lab</h1>
+    <div class="tabs" role="tablist" id="tabs">
+      <button data-s="gravity" class="on" role="tab">Gravity</button>
+      <button data-s="spring" role="tab">Spring + damper</button>
+      <button data-s="friction" role="tab">Friction</button>
+      <button data-s="viscosity" role="tab">Viscosity</button>
+      <button data-s="centripetal" role="tab">Centripetal</button>
+    </div>
+    <div class="row">
+      <button id="play">❚❚ Pause</button>
+      <button id="reset" title="Restart the current run">↺ Restart</button>
+      <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="0.25">0.25×</option><option value="2">2×</option></select>
+      <button id="clearGhost" title="Remove the comparison trace">Clear ghost</button>
+      <button id="theme" title="Toggle light/dark">◐</button>
+    </div>
+  </header>
+  <div class="main">
+    <div class="left">
+      <div class="vp" id="vp"><div class="hud" id="hud"></div><div class="legend" id="legend"></div></div>
+      <div class="chart"><canvas id="chart"></canvas><div class="ctitle" id="ctitle"></div><div class="ckey"><i style="background:var(--cur)"></i>current<i style="background:var(--ghost)"></i>previous settings</div></div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const root=document.documentElement, css=n=>getComputedStyle(root).getPropertyValue(n).trim();
+document.getElementById('theme').onclick=()=>{ const d=css('--bg')==='#1d1d1d'; root.setAttribute('data-theme',d?'light':'dark'); };
+
+/* ---------- three.js basics ---------- */
+const vp=document.getElementById('vp');
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(2,window.devicePixelRatio||1)); vp.prepend(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x393939);
+const camera=new THREE.PerspectiveCamera(38,2,0.05,500);
+scene.add(new THREE.HemisphereLight(0xffffff,0x444444,0.95));
+const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(6,14,9); scene.add(sun);
+const grid=new THREE.GridHelper(120,120,0x555555,0x474747); scene.add(grid);
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.55},o));
+const ORANGE=0xf09a32, STEEL=0x9aa4ad, BLUE=0x4d9dff, RED=0xff5566, GREEN=0x8bd35a, VIOLET=0xb58cff;
+function arrow(color){ const a=new THREE.ArrowHelper(new THREE.Vector3(1,0,0),new THREE.Vector3(),1,color,0.25,0.16); a.line.material.linewidth=2; return a; }
+function setArrow(a,origin,vec,scale,minLen=0.02){ const L=vec.length()*scale; a.visible=L>minLen; if(!a.visible) return; a.position.copy(origin); a.setDirection(vec.clone().normalize()); a.setLength(L,Math.min(0.3,L*0.35),Math.min(0.18,L*0.25)); }
+function lineObj(color,n,opacity=1){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*3),3)); g.setDrawRange(0,0); return new THREE.Line(g,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity})); }
+function setLine(l,pts){ const a=l.geometry.attributes.position; const n=Math.min(pts.length,a.count); for(let i=0;i<n;i++){a.setXYZ(i,pts[i].x,pts[i].y,pts[i].z);} a.needsUpdate=true; l.geometry.setDrawRange(0,n); l.geometry.computeBoundingSphere(); }
+
+/* ---------- UI helpers ---------- */
+const side=document.getElementById('side'), hud=document.getElementById('hud'), legend=document.getElementById('legend');
+let P={}; // current params
+function slider(id,label,min,max,step,val,unit,help,fmt){
+  return {id,label,min,max,step,val,unit,help,fmt:fmt||(v=>(+v).toFixed(step<0.01?3:step<0.1?2:step<1?1:0))};
+}
+function buildSide(S){
+  let h=`<div><h2>${S.title}</h2></div><div class="formula">${S.formula}</div><p>${S.intro}</p>`;
+  S.sliders.forEach(s=>{ h+=`<div class="ctl"><label for="s_${s.id}">${s.label}</label><output id="o_${s.id}"></output><input type="range" id="s_${s.id}" min="${s.min}" max="${s.max}" step="${s.step}" value="${P[s.id]}">${s.help?`<small>${s.help}</small>`:''}</div>`; });
+  if(S.presets) h+=`<div class="row">${S.presets.map((p,i)=>`<button data-p="${i}">${p.name}</button>`).join('')}</div>`;
+  if(S.extraButtons) h+=`<div class="row">${S.extraButtons.map(b=>`<button id="${b.id}">${b.label}</button>`).join('')}</div>`;
+  h+=`<div class="readout" id="readout"></div><div class="try"><b>Try this</b><p>${S.tryThis}</p></div>`;
+  side.innerHTML=h;
+  S.sliders.forEach(s=>{ const inp=document.getElementById('s_'+s.id), out=document.getElementById('o_'+s.id);
+    const show=()=>out.textContent=s.fmt(P[s.id])+' '+s.unit; show();
+    inp.oninput=()=>{ P[s.id]=+inp.value; if(S.constrain) S.constrain(); syncSliders(S); show(); paramChanged(); }; });
+  if(S.presets) side.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ Object.assign(P,S.presets[+b.dataset.p].set); syncSliders(S); paramChanged(); });
+  if(S.extraButtons) S.extraButtons.forEach(b=>document.getElementById(b.id).onclick=b.fn);
+}
+function syncSliders(S){ S.sliders.forEach(s=>{ const i=document.getElementById('s_'+s.id); if(i){ i.value=P[s.id]; document.getElementById('o_'+s.id).textContent=s.fmt(P[s.id])+' '+s.unit; } }); }
+
+/* ---------- chart ---------- */
+const chartC=document.getElementById('chart'); let hist=[], ghost=null;
+function drawChart(){
+  const S=cur, r=chartC.getBoundingClientRect(), d=window.devicePixelRatio||1; chartC.width=r.width*d; chartC.height=r.height*d;
+  const g=chartC.getContext('2d'); g.setTransform(d,0,0,d,0,0); const w=r.width,h=r.height;
+  const m={l:50,r:16,t:28,b:28};
+  g.fillStyle=css('--graph'); g.fillRect(0,0,w,h);
+  const spec=S.chart(); // {xMax, yMin, yMax, xLabel, yLabel, series?, refs:[{y,label}], marker}
+  const series = spec.series || hist, gs = spec.ghostSeries || (ghost||[]);
+  let xMax=spec.xMax, yMin=spec.yMin, yMax=spec.yMax;
+  const X=x=>m.l+x/xMax*(w-m.l-m.r), Y=y=>m.t+(1-(y-yMin)/(yMax-yMin))*(h-m.t-m.b);
+  g.font='11px "JetBrains Mono",monospace'; g.fillStyle=css('--muted'); g.strokeStyle=css('--grid'); g.lineWidth=1;
+  const ns=(rng,t)=>{const r0=rng/t,p=Math.pow(10,Math.floor(Math.log10(r0))),q=r0/p;return (q<1.5?1:q<3.5?2:q<7.5?5:10)*p;};
+  const sx=ns(xMax,6), sy=ns(yMax-yMin,4);
+  g.textAlign='center'; g.textBaseline='top';
+  for(let x=0;x<=xMax+1e-9;x+=sx){ g.beginPath(); g.moveTo(X(x),m.t); g.lineTo(X(x),h-m.b); g.stroke(); g.fillText(+x.toFixed(2)+'',X(x),h-m.b+4); }
+  g.textAlign='right'; g.textBaseline='middle';
+  for(let y=Math.ceil(yMin/sy)*sy;y<=yMax+1e-9;y+=sy){ g.strokeStyle=Math.abs(y)<1e-9?css('--muted'):css('--grid'); g.beginPath(); g.moveTo(m.l,Y(y)); g.lineTo(w-m.r,Y(y)); g.stroke(); g.fillText(+y.toFixed(2)+'',m.l-5,Y(y)); }
+  g.textAlign='right'; g.fillText(spec.xLabel,w-m.r,h-m.b-9);
+  (spec.refs||[]).forEach(rf=>{ if(rf.y<yMin||rf.y>yMax) return; g.setLineDash([6,5]); g.strokeStyle=css('--ref'); g.lineWidth=1.5; g.beginPath(); g.moveTo(m.l,Y(rf.y)); g.lineTo(w-m.r,Y(rf.y)); g.stroke(); g.setLineDash([]); g.fillStyle=css('--ref'); g.textAlign='left'; g.fillText(rf.label,m.l+6,Y(rf.y)-9); });
+  g.save(); g.beginPath(); g.rect(m.l,m.t,w-m.l-m.r,h-m.t-m.b); g.clip();
+  const plot=(arr,col,lw)=>{ if(!arr.length) return; g.strokeStyle=col; g.lineWidth=lw; g.beginPath(); arr.forEach((p,i)=>{ const px=X(p[0]),py=Y(p[1]); i?g.lineTo(px,py):g.moveTo(px,py); }); g.stroke(); };
+  plot(gs,css('--ghost'),2); plot(series,css('--cur'),2.4);
+  if(spec.marker){ g.fillStyle=css('--cur'); g.beginPath(); g.arc(X(spec.marker[0]),Y(spec.marker[1]),5,0,7); g.fill(); }
+  g.restore();
+  document.getElementById('ctitle').textContent=spec.yLabel;
+}
+
+/* ---------- scenarios ---------- */
+const G=9.81;
+const scenarios={};
+
+/* GRAVITY — projectile */
+scenarios.gravity=(()=>{
+  const grp=new THREE.Group(); const world=new THREE.Group(); grp.add(world);
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),M(ORANGE)); world.add(ball);
+  const trail=lineObj(ORANGE,4000), gtrail=lineObj(0x8a8a8a,4000,0.8); world.add(trail); world.add(gtrail);
+  const launcher=new THREE.Mesh(new THREE.CylinderGeometry(1,1,1,12),M(STEEL)); world.add(launcher);
+  const aV=arrow(BLUE), aG=arrow(RED); grp.add(aV); grp.add(aG);
+  let st, pts=[], gpts=[], scale=1;
+  const S={ key:'gravity', group:grp, title:'Gravity: projectile motion',
+    formula:'F = m g &nbsp;⇒&nbsp; a = g &nbsp;(mass cancels)',
+    intro:'Near the Earth\'s surface gravity is F = G·m·M/r² ≈ m·g. Since a = F/m, the mass disappears: every object follows the same parabola.',
+    sliders:[ slider('g','g (gravitational acceleration)',0.5,25,0.01,9.81,'m/s²','Moon 1.62 · Mars 3.71 · Earth 9.81 · Jupiter 24.8'),
+      slider('v0','v₀ (launch speed)',2,25,0.1,14,'m/s'), slider('th','θ (launch angle)',5,85,1,45,'°'),
+      slider('m','m (mass)',0.1,10,0.1,1,'kg','Change it: the trajectory does not move.') ],
+    presets:[{name:'Moon',set:{g:1.62}},{name:'Mars',set:{g:3.71}},{name:'Earth',set:{g:9.81}},{name:'Jupiter',set:{g:24.8}}],
+    tryThis:'Launch on Earth, then switch to the Moon: range and height grow by 9.81/1.62 ≈ 6×, flight time too. Then change only the mass.',
+    reset(){ const t=P.th*Math.PI/180; st={t:0,x:0,y:0,vx:P.v0*Math.cos(t),vy:P.v0*Math.sin(t),done:false}; pts=[]; hist=[];
+      const R=P.v0*P.v0*Math.sin(2*t)/P.g, H=(P.v0*Math.sin(t))**2/(2*P.g); this.R=R;this.H=H;this.T=2*P.v0*Math.sin(t)/P.g;
+      const ext=Math.max(R,H*2.2,gExt||0,1); scale=16/ext; world.scale.setScalar(scale); ball.scale.setScalar(0.35/scale); launcher.scale.set(0.25/scale,0.5/scale,0.25/scale); launcher.position.y=0.25/scale; },
+    step(dt){ if(st.done) return; st.vy-=P.g*dt; st.x+=st.vx*dt; st.y+=st.vy*dt; st.t+=dt; if(st.y<=0&&st.t>0.01){ st.y=0; st.done=true; } },
+    record(){ pts.push(new THREE.Vector3(st.x,st.y,0)); hist.push([st.t,st.y]); },
+    draw(){ ball.position.set(st.x,st.y+0.35/scale,0); setLine(trail,pts); setLine(gtrail,gpts); gtrail.visible=gpts.length>1;
+      const o=new THREE.Vector3(st.x*scale,st.y*scale+0.35,0.01); setArrow(aV,o,new THREE.Vector3(st.vx,st.vy,0),0.12); setArrow(aG,o,new THREE.Vector3(0,-P.m*P.g,0),0.06);
+      hud.textContent=`t  = ${st.t.toFixed(2)} s\nx  = ${st.x.toFixed(2)} m\ny  = ${st.y.toFixed(2)} m\nvy = ${st.vy.toFixed(2)} m/s`;
+      legend.innerHTML='<i style="background:#4d9dff"></i>velocity<i style="background:#ff5566"></i>weight m·g';
+      document.getElementById('readout').textContent=`range  R = v₀²·sin2θ / g = ${this.R.toFixed(2)} m\nheight H = (v₀·sinθ)² / 2g = ${this.H.toFixed(2)} m\nflight T = 2·v₀·sinθ / g  = ${this.T.toFixed(2)} s\nweight   = m·g            = ${(P.m*P.g).toFixed(2)} N`; },
+    saveGhost(){ gpts=pts.slice(); gExt=Math.max(this.R,this.H*2.2); },
+    clearGhost(){ gpts=[]; gExt=0; },
+    chart(){ const tmax=Math.max(this.T, ghost&&ghost.length?ghost[ghost.length-1][0]:0)*1.05+0.01; const hmax=Math.max(this.H, ...(ghost||[]).map(p=>p[1]))*1.15+0.1;
+      return {xMax:tmax,yMin:0,yMax:hmax,xLabel:'t (s)',yLabel:'Height y(t) — a parabola whose curvature is −g', refs:[{y:this.H,label:'H'}]}; },
+    camera(){ camera.position.set(8,6,22); camera.lookAt(8,4,0); }
+  };
+  let gExt=0; return S;
+})();
+
+/* SPRING + DAMPER */
+scenarios.spring=(()=>{
+  const grp=new THREE.Group(); const L0=4;
+  const wall=new THREE.Mesh(new THREE.BoxGeometry(0.3,2.4,2),M(0x777777)); wall.position.set(-0.15,1.2,0); grp.add(wall);
+  const floor=new THREE.Mesh(new THREE.BoxGeometry(10,0.06,2),M(0x2c2c2c,{roughness:0.95})); floor.position.set(4.5,0.03,0); grp.add(floor);
+  const block=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),M(ORANGE)); grp.add(block);
+  const spring=lineObj(0xdddddd,200); grp.add(spring);
+  const dampCyl=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,1.6,16),M(0x5a6b7c)); dampCyl.rotation.z=Math.PI/2; dampCyl.position.set(0.8,0.35,0); grp.add(dampCyl);
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,1,8),M(0xcccccc)); rod.rotation.z=Math.PI/2; grp.add(rod);
+  const eq=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.02,2.2),new THREE.MeshBasicMaterial({color:0x58a6ff})); eq.position.set(L0+0.5,0.07,0); grp.add(eq);
+  const aS=arrow(GREEN), aD=arrow(VIOLET); grp.add(aS); grp.add(aD);
+  let st; const TMAX=12;
+  const S={ key:'spring', group:grp, title:'Elastic force + damping',
+    formula:'m ẍ = −k x − k<sub>d</sub> ẋ',
+    intro:'Hooke\'s law pulls the mass back towards the rest length with a force proportional to the stretch x. The damper resists velocity and removes energy.',
+    sliders:[ slider('k','k (spring stiffness)',1,100,1,20,'N/m','Higher k ⇒ faster oscillation: ω₀ = √(k/m)'),
+      slider('kd','k_d (damping coefficient)',0,20,0.1,0.8,'N·s/m','Higher k_d ⇒ oscillation dies out sooner'),
+      slider('m','m (mass)',0.2,5,0.1,1,'kg','Heavier ⇒ slower (period ∝ √m)'),
+      slider('x0','x₀ (initial stretch)',-2,2,0.1,1.5,'m') ],
+    presets:[{name:'Undamped',set:{kd:0}},{name:'Under-damped',set:{kd:1}},{name:'Critical',set:null},{name:'Over-damped',set:null}],
+    tryThis:'Press “Critical”: the block returns to rest as fast as possible without oscillating — the classic setting for camera follow and UI springs. Then double k and watch the period shrink by √2.',
+    reset(){ st={t:0,x:P.x0,v:0}; hist=[]; },
+    step(dt){ if(st.t>TMAX) return; const a=(-P.k*st.x-P.kd*st.v)/P.m; st.v+=a*dt; st.x+=st.v*dt; st.t+=dt; },
+    record(){ if(st.t<=TMAX) hist.push([st.t,st.x]); },
+    draw(){ const bx=L0+st.x; block.position.set(bx+0.5,0.53,0);
+      const pts=[], n=120, y=0.8; for(let i=0;i<=n;i++){ const u=i/n, x=u*bx; const coil=(i>6&&i<n-6)?0.22*Math.sin(u*Math.PI*2*14):0; pts.push(new THREE.Vector3(x,y+coil,0.22*Math.cos(u*Math.PI*2*14)*(coil?1:0))); } setLine(spring,pts);
+      rod.scale.y=Math.max(0.1,bx-1.2); rod.position.set(1.4+(bx-1.2)/2,0.35,0);
+      const Fs=-P.k*st.x, Fd=-P.kd*st.v; setArrow(aS,new THREE.Vector3(bx+0.5,1.25,0),new THREE.Vector3(Fs,0,0),0.12); setArrow(aD,new THREE.Vector3(bx+0.5,1.55,0),new THREE.Vector3(Fd,0,0),0.12);
+      hud.textContent=`t = ${st.t.toFixed(2)} s\nx = ${st.x.toFixed(3)} m\nv = ${st.v.toFixed(3)} m/s\nF_spring = ${Fs.toFixed(2)} N\nF_damper = ${Fd.toFixed(2)} N`;
+      legend.innerHTML='<i style="background:#8bd35a"></i>spring −k·x<i style="background:#b58cff"></i>damper −k_d·v<i style="background:#58a6ff"></i>rest length';
+      const w0=Math.sqrt(P.k/P.m), z=P.kd/(2*Math.sqrt(P.k*P.m)); const reg=z===0?'undamped':Math.abs(z-1)<0.03?'critically damped':z<1?'under-damped (oscillates)':'over-damped (slow creep)';
+      document.getElementById('readout').textContent=`ω₀ = √(k/m)        = ${w0.toFixed(2)} rad/s\nT  = 2π/ω₀         = ${(2*Math.PI/w0).toFixed(2)} s\nζ  = k_d/(2√(k·m))  = ${z.toFixed(2)}\n⇒ ${reg}\ncritical k_d = 2√(k·m) = ${(2*Math.sqrt(P.k*P.m)).toFixed(2)}`; },
+    saveGhost(){}, clearGhost(){},
+    chart(){ const A=Math.max(Math.abs(P.x0),...(ghost||[]).map(p=>Math.abs(p[1])),0.2)*1.1; return {xMax:TMAX,yMin:-A,yMax:A,xLabel:'t (s)',yLabel:'Displacement x(t) from rest length (m)'}; },
+    camera(){ camera.position.set(4,3.2,9.5); camera.lookAt(4,0.8,0); }
+  };
+  S.presets[2].setFn=()=>({kd:+(2*Math.sqrt(P.k*P.m)).toFixed(1)}); S.presets[3].setFn=()=>({kd:Math.min(20,+(5*Math.sqrt(P.k*P.m)).toFixed(1))});
+  return S;
+})();
+
+/* FRICTION — block on an incline */
+scenarios.friction=(()=>{
+  const grp=new THREE.Group(); const LEN=12;
+  const ramp=new THREE.Group(); grp.add(ramp);
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(LEN,0.2,2),M(0x6b5a48,{roughness:0.9})); slab.position.set(LEN/2,-0.1,0); ramp.add(slab);
+  const block=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.6,0.9),M(ORANGE)); ramp.add(block);
+  const support=new THREE.Mesh(new THREE.BoxGeometry(0.3,1,0.3),M(0x555555)); grp.add(support);
+  const aW=arrow(RED), aN=arrow(GREEN), aF=arrow(VIOLET); grp.add(aW); grp.add(aN); grp.add(aF);
+  let st; const TMAX=8;
+  const S={ key:'friction', group:grp, title:'Friction: static and kinetic',
+    formula:'f<sub>s</sub> ≤ μ<sub>s</sub> f<sub>N</sub> &nbsp;&nbsp; f<sub>k</sub> = μ<sub>k</sub> f<sub>N</sub>',
+    intro:'Friction opposes relative motion of two surfaces. It is proportional to the normal force f_N = m g cosθ. Static friction holds the block still up to μ_s f_N; once sliding, the smaller kinetic friction μ_k f_N applies.',
+    sliders:[ slider('th','θ (ramp angle)',0,45,0.5,25,'°'),
+      slider('mus','μ_s (static coefficient)',0,1.2,0.01,0.55,'','Block starts sliding only if tanθ > μ_s'),
+      slider('muk','μ_k (kinetic coefficient)',0,1.2,0.01,0.35,'','Kept ≤ μ_s. Sets the sliding acceleration'),
+      slider('v0','v₀ (initial push down the ramp)',0,6,0.1,0,'m/s'),
+      slider('m','m (mass)',0.2,10,0.1,1,'kg','Mass cancels here too: both weight and friction scale with m') ],
+    constrain(){ if(P.muk>P.mus) P.muk=P.mus; },
+    tryThis:'Raise θ slowly with v₀ = 0: nothing happens until tanθ exceeds μ_s, then the block breaks away and slides with a = g(sinθ − μ_k cosθ). Give a push on a shallow ramp to see kinetic friction bring it to a stop.',
+    reset(){ st={t:0,s:0.6,v:P.v0,state:'—'}; hist=[]; },
+    step(dt){ if(st.t>TMAX||st.s>=LEN-0.5) { st.v=Math.max(0,st.v); return; } const th=P.th*Math.PI/180, gs=G*Math.sin(th), gn=G*Math.cos(th);
+      if(st.v<=1e-6){ if(gs<=P.mus*gn){ st.v=0; st.state='static — held by f_s'; } else { st.v+=(gs-P.muk*gn)*dt; st.state='sliding (kinetic)'; } }
+      else { const a=gs-P.muk*gn; st.v+=a*dt; if(st.v<0) st.v=0; st.state=a<0?'sliding, slowing down':'sliding (kinetic)'; }
+      st.s+=st.v*dt; st.t+=dt; },
+    record(){ if(st.t<=TMAX) hist.push([st.t,st.v]); },
+    draw(){ const th=P.th*Math.PI/180; ramp.rotation.z=-th; ramp.position.set(0,LEN*Math.sin(th)+0.2,0); support.scale.y=Math.max(0.01,LEN*Math.sin(th)); support.position.set(0,support.scale.y/2,0);
+      block.position.set(Math.min(st.s,LEN-0.45),0.3,0);
+      const c=new THREE.Vector3(Math.min(st.s,LEN-0.45),0.3,0.5); ramp.updateMatrixWorld(); const o=c.clone().applyMatrix4(ramp.matrixWorld);
+      const down=new THREE.Vector3(Math.cos(th),-Math.sin(th),0), nrm=new THREE.Vector3(Math.sin(th),Math.cos(th),0);
+      const W=P.m*G, N=W*Math.cos(th), gs=W*Math.sin(th);
+      const f = st.v>1e-6 ? P.muk*N : Math.min(gs,P.mus*N);
+      setArrow(aW,o,new THREE.Vector3(0,-W,0),0.16); setArrow(aN,o,nrm.clone().multiplyScalar(N),0.16); setArrow(aF,o,down.clone().multiplyScalar(-f),0.16);
+      hud.textContent=`t = ${st.t.toFixed(2)} s\nv = ${st.v.toFixed(2)} m/s\n${st.state}`;
+      legend.innerHTML='<i style="background:#ff5566"></i>weight<i style="background:#8bd35a"></i>normal f_N<i style="background:#b58cff"></i>friction';
+      const a=G*(Math.sin(th)-P.muk*Math.cos(th));
+      document.getElementById('readout').textContent=`tanθ          = ${Math.tan(th).toFixed(3)}\nμ_s           = ${P.mus.toFixed(3)}  ⇒ ${Math.tan(th)>P.mus?'breaks away':'can stick'}\nf_N = m g cosθ = ${N.toFixed(2)} N\nsliding a = g(sinθ − μ_k cosθ)\n          = ${a.toFixed(2)} m/s²\nstop distance (if a<0) = v₀²/(2|a|)\n          = ${a<0&&P.v0>0?(P.v0*P.v0/(-2*a)).toFixed(2)+' m':'—'}`; },
+    saveGhost(){}, clearGhost(){},
+    chart(){ const vm=Math.max(2,...hist.map(p=>p[1]),...(ghost||[]).map(p=>p[1]))*1.1; return {xMax:TMAX,yMin:0,yMax:vm,xLabel:'t (s)',yLabel:'Speed along the ramp v(t) (m/s) — slope = acceleration'}; },
+    camera(){ camera.position.set(6,5,15); camera.lookAt(6,2.5,0); }
+  };
+  return S;
+})();
+
+/* VISCOSITY — sphere falling through a fluid (Stokes drag) */
+scenarios.viscosity=(()=>{
+  const grp=new THREE.Group(); const DEPTH=5;
+  const fluid=new THREE.Mesh(new THREE.BoxGeometry(2.4,DEPTH,2.4),new THREE.MeshStandardMaterial({color:0xd9a441,transparent:true,opacity:0.35,roughness:0.2,depthWrite:false}));
+  fluid.position.set(0,DEPTH/2,0); grp.add(fluid);
+  const edges=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.4,DEPTH+0.6,2.4)),new THREE.LineBasicMaterial({color:0xcccccc})); edges.position.set(0,(DEPTH+0.6)/2,0); grp.add(edges);
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),M(STEEL,{metalness:0.6,roughness:0.3})); grp.add(ball);
+  const aW=arrow(RED), aD=arrow(VIOLET); grp.add(aW); grp.add(aD);
+  let st; const TMAX=6;
+  const S={ key:'viscosity', group:grp, title:'Viscosity: Stokes drag',
+    formula:'F<sub>vis</sub> = −K η v, &nbsp; K = 6πR',
+    intro:'An object moving slowly through a fluid feels a resistive force proportional to its velocity. K depends on shape (6πR for a sphere); η is the fluid\'s viscosity. For liquids η drops as temperature rises; for gases it rises. Buoyancy is ignored here.',
+    sliders:[ slider('eta','η (viscosity)',0.02,8,0.01,1.4,'Pa·s','olive oil ≈ 0.08 · glycerine ≈ 1.4 · honey ≈ 2–10'),
+      slider('R','R (sphere radius)',0.05,0.4,0.01,0.12,'m','Bigger R ⇒ bigger K ⇒ more drag'),
+      slider('m','m (mass)',0.1,3,0.05,0.8,'kg','Heavier ⇒ higher terminal speed') ],
+    presets:[{name:'Olive oil',set:{eta:0.08}},{name:'Glycerine',set:{eta:1.4}},{name:'Honey',set:{eta:6}}],
+    tryThis:'Compare glycerine and honey: the ball reaches a terminal speed v_t = m g/(6πηR) after a time of about τ = m/(6πηR). In olive oil it hits the bottom before reaching v_t — gravity dominates.',
+    reset(){ st={t:0,y:DEPTH-0.4,v:0}; hist=[]; },
+    step(dt){ if(st.t>TMAX||st.y<=P.R) return; const c=6*Math.PI*P.eta*P.R; const a=G-c*st.v/P.m; st.v+=a*dt; st.y-=st.v*dt; st.t+=dt; if(st.y<P.R) st.y=P.R; },
+    record(){ if(st.t<=TMAX&&st.y>P.R) hist.push([st.t,st.v]); },
+    draw(){ ball.scale.setScalar(P.R); ball.position.set(0,st.y,0);
+      const col=new THREE.Color().setHSL(0.11,0.75,Math.max(0.28,0.62-0.04*P.eta)); fluid.material.color=col; fluid.material.opacity=Math.min(0.75,0.25+0.06*P.eta);
+      const c=6*Math.PI*P.eta*P.R; const o=new THREE.Vector3(0,st.y,1.3);
+      setArrow(aW,o,new THREE.Vector3(0,-P.m*G,0),0.12); setArrow(aD,o,new THREE.Vector3(0,c*st.v,0),0.12);
+      hud.textContent=`t = ${st.t.toFixed(2)} s\nv = ${st.v.toFixed(3)} m/s\ndepth = ${(DEPTH-0.4-st.y).toFixed(2)} m`;
+      legend.innerHTML='<i style="background:#ff5566"></i>weight m·g<i style="background:#b58cff"></i>viscous drag K·η·v';
+      document.getElementById('readout').textContent=`K = 6πR        = ${(6*Math.PI*P.R).toFixed(3)} m\nK·η            = ${c.toFixed(3)} N·s/m\nv_t = m g/(Kη) = ${(P.m*G/c).toFixed(3)} m/s\nτ   = m/(Kη)   = ${(P.m/c).toFixed(3)} s\nv(t) = v_t (1 − e^(−t/τ))`; },
+    saveGhost(){}, clearGhost(){},
+    chart(){ const c=6*Math.PI*P.eta*P.R, vt=P.m*G/c; const vm=Math.max(...hist.map(p=>p[1]),...(ghost||[]).map(p=>p[1]),Math.min(vt,12),0.2)*1.15; const tm=Math.max(1,...hist.map(p=>p[0]),...(ghost||[]).map(p=>p[0]))*1.05;
+      return {xMax:Math.min(TMAX,tm),yMin:0,yMax:vm,xLabel:'t (s)',yLabel:'Fall speed v(t) (m/s)',refs:[{y:vt,label:'terminal speed v_t'}]}; },
+    camera(){ camera.position.set(5.5,4.2,11); camera.lookAt(0,2.7,0); }
+  };
+  return S;
+})();
+
+/* CENTRIPETAL — ball on a string */
+scenarios.centripetal=(()=>{
+  const grp=new THREE.Group();
+  const pin=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.12,0.6,16),M(0x777777)); pin.position.y=0.3; grp.add(pin);
+  const ball=new THREE.Mesh(new THREE.SphereGeometry(0.25,24,16),M(ORANGE)); grp.add(ball);
+  const str=lineObj(0xeeeeee,2); grp.add(str);
+  const ring=lineObj(0x58a6ff,129,0.6); grp.add(ring);
+  const trail=lineObj(ORANGE,1500,0.9); grp.add(trail);
+  const aV=arrow(BLUE), aT=arrow(GREEN); grp.add(aV); grp.add(aT);
+  let st, pts=[];
+  const S={ key:'centripetal', group:grp, title:'Centripetal force',
+    formula:'a<sub>c</sub> = v²/r, &nbsp; T = m v²/r',
+    intro:'To move on a circle, a body needs a force pointing to the centre (here the string tension T). Without it — cut the string — the body continues in a straight line along the tangent (Newton\'s first law).',
+    sliders:[ slider('r','r (radius)',0.5,4,0.1,2.5,'m','Smaller r at the same speed ⇒ much larger T'),
+      slider('v','v (speed)',0.5,10,0.1,4,'m/s','T grows with v² — double v, four times T'),
+      slider('m','m (mass)',0.1,5,0.1,1,'kg','T grows linearly with m') ],
+    extraButtons:[{id:'cut',label:'✂ Cut the string',fn:()=>{ if(!st.cut){ st.cut=true; st.vx=-P.v*Math.sin(st.ang); st.vz=-P.v*Math.cos(st.ang); } }}],
+    tryThis:'Double v: the tension quadruples. Halve r: it doubles. Then cut the string and watch the ball leave along the tangent, not radially outward — there is no real “centrifugal” force in the inertial frame.',
+    reset(){ st={t:0,ang:0,cut:false,x:P.r,z:0,vx:0,vz:0}; pts=[]; hist=[]; },
+    step(dt){ st.t+=dt; if(!st.cut){ st.ang+=P.v/P.r*dt; st.x=P.r*Math.cos(st.ang); st.z=-P.r*Math.sin(st.ang); } else { st.x+=st.vx*dt; st.z+=st.vz*dt; if(Math.hypot(st.x,st.z)>14) this.reset(); } },
+    record(){ if(st.cut) pts.push(new THREE.Vector3(st.x,0.3,st.z)); },
+    draw(){ ball.position.set(st.x,0.3,st.z); str.visible=!st.cut; setLine(str,[new THREE.Vector3(0,0.3,0),new THREE.Vector3(st.x,0.3,st.z)]);
+      const rp=[]; for(let i=0;i<=128;i++){ const a=i/128*Math.PI*2; rp.push(new THREE.Vector3(P.r*Math.cos(a),0.02,P.r*Math.sin(a))); } setLine(ring,rp); setLine(trail,pts);
+      const o=new THREE.Vector3(st.x,0.62,st.z); const T=P.m*P.v*P.v/P.r;
+      if(!st.cut){ setArrow(aV,o,new THREE.Vector3(-Math.sin(st.ang),0,-Math.cos(st.ang)).multiplyScalar(P.v),0.25); setArrow(aT,o,new THREE.Vector3(-st.x,0,-st.z).normalize().multiplyScalar(T),0.14); }
+      else { setArrow(aV,o,new THREE.Vector3(st.vx,0,st.vz),0.25); aT.visible=false; }
+      hud.textContent=st.cut?`string cut\nno central force ⇒\nstraight-line motion`:`ω = v/r = ${(P.v/P.r).toFixed(2)} rad/s\nperiod = ${(2*Math.PI*P.r/P.v).toFixed(2)} s`;
+      legend.innerHTML='<i style="background:#4d9dff"></i>velocity (tangent)<i style="background:#8bd35a"></i>tension (to centre)';
+      document.getElementById('readout').textContent=`a_c = v²/r   = ${(P.v*P.v/P.r).toFixed(2)} m/s²\nT   = m v²/r = ${T.toFixed(2)} N\n(for an orbit, gravity plays the\n role of T: v = √(G M / r))`; },
+    saveGhost(){}, clearGhost(){},
+    chart(){ // parametric: T as a function of r for current m, v
+      const s=[],gs=[]; for(let r=0.5;r<=4.001;r+=0.05){ s.push([r,P.m*P.v*P.v/r]); if(this.gp) gs.push([r,this.gp.m*this.gp.v*this.gp.v/r]); }
+      const ym=Math.max(...s.map(p=>p[1]),...gs.map(p=>p[1]))*1.08;
+      return {xMax:4,yMin:0,yMax:ym,xLabel:'r (m)',yLabel:'String tension T = m v² / r versus radius (N)',series:s,ghostSeries:gs,marker:[P.r,P.m*P.v*P.v/P.r]}; },
+    camera(){ camera.position.set(0,8.5,6.5); camera.lookAt(0,0,0); }
+  };
+  S.saveGhost=function(){ this.gp={m:P.m,v:P.v}; }; S.clearGhost=function(){ this.gp=null; };
+  return S;
+})();
+
+/* ---------- driver ---------- */
+let cur=null, playing=true, lastT=performance.now(), accT=0, recAcc=0; const DT=1/480;
+Object.values(scenarios).forEach(s=>{ s.group.visible=false; scene.add(s.group); });
+function select(key){
+  if(cur) cur.group.visible=false;
+  cur=scenarios[key]; P={}; cur.sliders.forEach(s=>P[s.id]=s.val); ghost=null; cur.clearGhost();
+  cur.presets&&cur.presets.forEach(p=>{ if(p.setFn){ p.set={}; } });
+  buildSide(cur);
+  if(cur.presets) side.querySelectorAll('[data-p]').forEach(b=>{ const p=cur.presets[+b.dataset.p]; if(p.setFn) b.onclick=()=>{ Object.assign(P,p.setFn()); syncSliders(cur); paramChanged(); }; });
+  cur.group.visible=true; grid.visible=key!=='viscosity'; cur.camera(); cur.reset(); cur.record();
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===key));
+}
+function paramChanged(){ if(hist.length>3){ ghost=hist.slice(); cur.saveGhost(); } cur.reset(); cur.record(); }
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>select(b.dataset.s));
+document.getElementById('play').onclick=e=>{ playing=!playing; e.target.textContent=playing?'❚❚ Pause':'▶ Play'; };
+document.getElementById('reset').onclick=()=>{ cur.reset(); cur.record(); };
+document.getElementById('clearGhost').onclick=()=>{ ghost=null; cur.clearGhost(); };
+function resize(){ const r=vp.getBoundingClientRect(); renderer.setSize(r.width,r.height); camera.aspect=r.width/Math.max(1,r.height); camera.updateProjectionMatrix(); }
+window.addEventListener('resize',resize);
+function loop(t){
+  const dt=Math.min(0.05,(t-lastT)/1000); lastT=t;
+  if(playing){ accT+=dt*(+document.getElementById('speed').value); while(accT>=DT){ accT-=DT; cur.step(DT); recAcc+=DT; if(recAcc>=1/60){ recAcc=0; cur.record(); } } }
+  cur.draw(); drawChart(); renderer.render(scene,camera); requestAnimationFrame(loop);
+}
+select('gravity'); resize(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

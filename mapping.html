@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mapping Lab — Computer Animation, Lecture 7</title>
+<meta name="claude:search" content="A texture mapping lab: planar, cylindrical, spherical, box and triplanar projections on spheres, cylinders, cubes and knots, with a UV layout inset that shows seams and stretching.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#1d2126; --panel:#262b31; --panel2:#2e343b; --line:#3a414a; --txt:#e6e8eb; --mut:#9aa3ad;
+          --or:#E87D0D; --bl:#4f8fd8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.35 Calibri, Carlito, "Segoe UI", Arial, sans-serif; overflow:hidden; }
+  #panel { position:absolute; left:0; top:0; bottom:0; width:290px; background:var(--panel); border-right:1px solid var(--line); padding:14px 16px; overflow-y:auto; }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--mut); font-size:12.5px; margin-bottom:12px; }
+  h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:16px 0 6px; border-top:1px solid var(--line); padding-top:10px; }
+  label { display:block; margin:7px 0 2px; font-size:13px; }
+  select, button { width:100%; background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:5px 6px; font:inherit; }
+  button { cursor:pointer; margin-top:4px; } button:hover { border-color:var(--or); }
+  .row { display:flex; gap:6px; } .row button { flex:1; }
+  input[type=range] { width:100%; } .or input[type=range] { accent-color:var(--or); } .bl input[type=range] { accent-color:var(--bl); }
+  .val { float:right; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .chk { display:flex; align-items:center; gap:6px; margin:6px 0; font-size:13px; } .chk input { margin:0; }
+  .seg { display:flex; gap:0; } .seg button { border-radius:0; margin:0; } .seg button.on { background:var(--or); color:#111; border-color:var(--or); }
+  .seg button:first-child { border-radius:4px 0 0 4px; } .seg button:last-child { border-radius:0 4px 4px 0; }
+  #view { position:absolute; left:290px; right:0; top:0; bottom:0; }
+  #hud { position:absolute; left:306px; top:12px; background:rgba(20,23,27,.82); border:1px solid var(--line); border-radius:6px; padding:9px 12px; max-width:430px; pointer-events:none; }
+  #hud b { color:var(--or); } #hud .f { font-family:Consolas, "DejaVu Sans Mono", monospace; font-size:13px; margin-top:4px; white-space:pre; }
+  #uvbox { position:absolute; right:12px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  #uvbox .t { font-size:12px; color:var(--mut); margin-bottom:4px; }
+  #legend { position:absolute; left:306px; bottom:10px; color:var(--mut); font-size:12px; }
+  .note { color:var(--mut); font-size:12px; margin-top:8px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="panel">
+  <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Mapping Lab</h1>
+  <div class="sub">How a 3D point gets its texture coordinates (u, v)</div>
+
+  <h2>Presets</h2>
+  <div class="row"><button data-p="globe">Globe</button><button data-p="label">Can label</button></div>
+  <div class="row"><button data-p="seam">Seam</button><button data-p="box">Box vs triplanar</button></div>
+
+  <h2>Object</h2>
+  <select id="obj">
+    <option value="sphere">Sphere</option><option value="cyl">Cylinder</option><option value="box">Cube</option>
+    <option value="torus">Torus</option><option value="knot">Torus knot</option><option value="blob">Blob (bumpy sphere)</option>
+  </select>
+
+  <h2>Mapping (design)</h2>
+  <select id="map">
+    <option value="0">Mesh UV (stored per vertex)</option>
+    <option value="1">Planar: (u, v) = (x, y)</option>
+    <option value="2">Cylindrical (axis y)</option>
+    <option value="3">Spherical</option>
+    <option value="4">Box (dominant normal axis)</option>
+    <option value="5">Triplanar (blend of 3 planar)</option>
+  </select>
+  <div class="or">
+    <label>Repeat <span class="val" id="repv"></span></label><input id="rep" type="range" min="1" max="8" step="1" value="1">
+    <label>Triplanar sharpness k <span class="val" id="kv"></span></label><input id="k" type="range" min="1" max="16" step="1" value="4">
+  </div>
+  <label>Texture</label>
+  <select id="tex"><option value="grid">UV grid (letters)</option><option value="check">Checker</option><option value="brick">Bricks</option><option value="earth">Planet (lat–long)</option></select>
+
+  <h2>Evaluation (numerical)</h2>
+  <div class="seg" id="evalseg"><button data-e="1" class="on">per pixel</button><button data-e="0">per vertex</button></div>
+  <div class="bl"><label>Mesh resolution <span class="val" id="resv"></span></label><input id="res" type="range" min="1" max="6" step="1" value="4"></div>
+  <div class="chk"><input type="checkbox" id="wire"><span>wireframe</span></div>
+  <div class="chk"><input type="checkbox" id="spin" checked><span>rotate object</span></div>
+  <div class="note">Per vertex: (u, v) is computed at the vertices and interpolated across each triangle — what Geometry Nodes does when it stores a UV attribute. Where u jumps from 1 to 0 inside a triangle you see the whole texture squeezed into one strip: the seam.</div>
+</div>
+<div id="view"></div>
+<div id="hud"><b id="hname"></b><div class="f" id="hform"></div></div>
+<div id="uvbox"><div class="t" id="uvtitle">UV layout (triangles in texture space)</div><canvas id="uv" width="230" height="230"></canvas></div>
+<div id="legend">drag = orbit · wheel = zoom · orange = texture design · blue = how it is sampled</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x1d2126);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100); camera.position.set(2.6, 1.6, 4.2);
+const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+const grid = new THREE.GridHelper(10, 20, 0x3a414a, 0x2b3037); grid.position.y = -1.6; scene.add(grid);
+
+// ---------------------------------------------------------------- textures drawn on canvases
+function canvasTex(draw, n=1024) {
+  const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8; t.userData.canvas = c; return t;
+}
+const TEX = {
+  grid: canvasTex((g, n) => {
+    const k = 8, s = n / k;
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) {
+      g.fillStyle = `hsl(${(i * 360 / k + j * 12) % 360},55%,${j % 2 === i % 2 ? 52 : 40}%)`; g.fillRect(i * s, j * s, s, s);
+      g.fillStyle = 'rgba(255,255,255,.9)'; g.font = `bold ${s * 0.38}px Calibri, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('ABCDEFGH'[k - 1 - j] + (i + 1), i * s + s / 2, j * s + s / 2);
+    }
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2;
+    for (let i = 0; i <= 32; i++) { g.beginPath(); g.moveTo(i * n / 32, 0); g.lineTo(i * n / 32, n); g.moveTo(0, i * n / 32); g.lineTo(n, i * n / 32); g.stroke(); }
+  }),
+  check: canvasTex((g, n) => { const k = 8, s = n / k;
+    for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { g.fillStyle = (i + j) % 2 ? '#e9e6df' : '#2b2f36'; g.fillRect(i * s, j * s, s, s); } }),
+  brick: canvasTex((g, n) => { g.fillStyle = '#cfc8bd'; g.fillRect(0, 0, n, n); const bh = n / 8, bw = n / 4;
+    for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) { const x = c * bw + (r % 2) * bw / 2;
+      g.fillStyle = `hsl(${10 + ((r * 7 + c * 13) % 9)},${45 + (r * c) % 15}%,${36 + ((r * 3 + c * 5) % 7)}%)`; g.fillRect(x + 5, r * bh + 5, bw - 10, bh - 10); } }),
+  earth: canvasTex((g, n) => {
+    // a lat-long 'planet': value-noise continents, ice caps; parallels and meridians
+    const W = n, H = n / 2, img = g.createImageData(W, H);
+    const rnd = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+    const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      return (rnd(xi, yi) * (1 - u) + rnd(xi + 1, yi) * u) * (1 - v) + (rnd(xi, yi + 1) * (1 - u) + rnd(xi + 1, yi + 1) * u) * v; };
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const th = j / H * Math.PI, ph = i / W * 2 * Math.PI, x = Math.sin(th) * Math.cos(ph), y = Math.cos(th), z = Math.sin(th) * Math.sin(ph);
+      let h = 0, a = 0.5, f = 1.5; for (let o = 0; o < 5; o++) { h += a * vn(x * f + 10 + o * 3.1 + z * f * 0.7, y * f + z * f * 1.3 + 5); a *= 0.5; f *= 2; }
+      let col = h > 0.5 ? [60 + 120 * (h - 0.5), 120 + 80 * (h - 0.5), 50] : [20, 60 + 80 * h, 140 + 60 * h];
+      if (Math.abs(y) > 0.86) col = [235, 240, 245];
+      const k = (j * W + i) * 4; img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = 255;
+    }
+    g.fillStyle = '#000'; g.fillRect(0, 0, n, n); g.putImageData(img, 0, 0);
+    g.drawImage(g.canvas, 0, 0, W, H, 0, 0, n, n);       // stretch 2:1 into the square texture
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
+    for (let i = 1; i < 12; i++) { g.beginPath(); g.moveTo(i * n / 12, 0); g.lineTo(i * n / 12, n); g.stroke(); }
+    for (let j = 1; j < 6; j++) { g.beginPath(); g.moveTo(0, j * n / 6); g.lineTo(n, j * n / 6); g.stroke(); }
+  }),
+};
+
+// ---------------------------------------------------------------- shader: the mapping formulas
+const GLSL_MAP = `
+  #define PI 3.14159265
+  vec2 mapUV(vec3 p, vec3 n, vec2 meshUV, int mode) {
+    if (mode == 0) return meshUV;
+    if (mode == 1) return p.xy * 0.5 + 0.5;                                   // planar along z
+    if (mode == 2) return vec2(atan(-p.z, p.x) / (2.0 * PI) + 0.5, p.y * 0.25 + 0.5);   // cylindrical, axis y
+    if (mode == 3) return vec2(atan(-p.z, p.x) / (2.0 * PI) + 0.5, 1.0 - acos(clamp(p.y / length(p), -1.0, 1.0)) / PI);
+    vec3 a = abs(n);                                                          // box
+    if (a.x >= a.y && a.x >= a.z) return p.zy * 0.5 + 0.5;
+    if (a.y >= a.z) return p.xz * 0.5 + 0.5;
+    return p.xy * 0.5 + 0.5;
+  }`;
+const material = new THREE.ShaderMaterial({
+  uniforms: { tex: { value: TEX.grid }, mode: { value: 0 }, perPixel: { value: 1 }, rep: { value: 1 }, k: { value: 4 },
+              lightDir: { value: new THREE.Vector3(0.5, 0.8, 0.6).normalize() } },
+  vertexShader: `
+    uniform int mode; uniform int perPixel;
+    varying vec3 vP; varying vec3 vN; varying vec3 vWN; varying vec2 vUV; varying vec2 vMeshUV;
+    ${GLSL_MAP}
+    void main() {
+      vP = position; vN = normal; vMeshUV = uv; vWN = normalize(mat3(modelMatrix) * normal);
+      vUV = (mode == 5) ? vec2(0.0) : mapUV(position, normal, uv, mode);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform sampler2D tex; uniform int mode; uniform int perPixel; uniform float rep; uniform float k; uniform vec3 lightDir;
+    varying vec3 vP; varying vec3 vN; varying vec3 vWN; varying vec2 vUV; varying vec2 vMeshUV;
+    ${GLSL_MAP}
+    void main() {
+      vec3 col;
+      if (mode == 5) {                                    // triplanar: three planar lookups blended by |n|^k
+        vec3 w = pow(abs(normalize(vN)), vec3(k)); w /= (w.x + w.y + w.z);
+        col = texture2D(tex, (vP.zy * 0.5 + 0.5) * rep).rgb * w.x + texture2D(tex, (vP.xz * 0.5 + 0.5) * rep).rgb * w.y
+            + texture2D(tex, (vP.xy * 0.5 + 0.5) * rep).rgb * w.z;
+      } else {
+        vec2 uv = (perPixel == 1) ? mapUV(vP, normalize(vN), vMeshUV, mode) : vUV;
+        col = texture2D(tex, uv * rep).rgb;
+      }
+      vec3 n = normalize(vWN);
+      float d = max(dot(n, lightDir), 0.0);
+      vec3 c = col * (0.28 + 0.8 * d);
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.18 });
+
+// ---------------------------------------------------------------- geometry
+function makeGeo(kind, r) {
+  const s = [0, 6, 10, 16, 28, 48, 96][r];
+  switch (kind) {
+    case 'sphere': return new THREE.SphereGeometry(1.1, s * 2, s);
+    case 'cyl': return new THREE.CylinderGeometry(0.85, 0.85, 2.2, s * 2, Math.max(1, s / 4));
+    case 'box': return new THREE.BoxGeometry(1.7, 1.7, 1.7, Math.max(1, s / 6), Math.max(1, s / 6), Math.max(1, s / 6));
+    case 'torus': return new THREE.TorusGeometry(0.9, 0.38, s, s * 3);
+    case 'knot': return new THREE.TorusKnotGeometry(0.72, 0.24, s * 6, Math.max(4, s));
+    case 'blob': { const g = new THREE.IcosahedronGeometry(1.1, Math.max(1, r * 2)); const p = g.attributes.position, v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + 0.18 * Math.sin(3 * v.x) * Math.sin(2.5 * v.y + 1) * Math.cos(2 * v.z); v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z); }
+      g.computeVertexNormals(); return g; }
+  }
+}
+let mesh, wire;
+function rebuild() {
+  if (mesh) { scene.remove(mesh); scene.remove(wire); mesh.geometry.dispose(); }
+  const g = makeGeo(S.obj, S.res);
+  mesh = new THREE.Mesh(g, material); wire = new THREE.Mesh(g, wireMat); wire.visible = S.wire;
+  scene.add(mesh); scene.add(wire); drawUV();
+}
+
+// ---------------------------------------------------------------- UV layout inset (JS copy of the formulas)
+function mapJS(p, n, uv, mode) {
+  const PI = Math.PI;
+  if (mode === 0) return uv;
+  if (mode === 1) return [p[0] * 0.5 + 0.5, p[1] * 0.5 + 0.5];
+  if (mode === 2) return [Math.atan2(-p[2], p[0]) / (2 * PI) + 0.5, p[1] * 0.25 + 0.5];
+  if (mode === 3) { const l = Math.hypot(...p); return [Math.atan2(-p[2], p[0]) / (2 * PI) + 0.5, 1 - Math.acos(Math.max(-1, Math.min(1, p[1] / l))) / PI]; }
+  const a = n.map(Math.abs);
+  if (a[0] >= a[1] && a[0] >= a[2]) return [p[2] * 0.5 + 0.5, p[1] * 0.5 + 0.5];
+  if (a[1] >= a[2]) return [p[0] * 0.5 + 0.5, p[2] * 0.5 + 0.5];
+  return [p[0] * 0.5 + 0.5, p[1] * 0.5 + 0.5];
+}
+const uvc = document.getElementById('uv'), ug = uvc.getContext('2d');
+function drawUV() {
+  const W = uvc.width;
+  ug.clearRect(0, 0, W, W);
+  ug.globalAlpha = 0.85; ug.drawImage(S.texObj.userData.canvas, 0, 0, W, W); ug.globalAlpha = 1;
+  if (S.map === 5) { ug.fillStyle = 'rgba(20,23,27,.75)'; ug.fillRect(0, W / 2 - 26, W, 52); ug.fillStyle = '#e6e8eb'; ug.font = '14px Calibri, Arial';
+    ug.textAlign = 'center'; ug.fillText('no single (u, v): three planar', W / 2, W / 2 - 4); ug.fillText('lookups blended per pixel', W / 2, W / 2 + 14); return; }
+  const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+  const idx = g.index ? g.index.array : [...Array(P.count).keys()];
+  const uvs = new Float32Array(P.count * 2);
+  for (let i = 0; i < P.count; i++) { const r = mapJS([P.getX(i), P.getY(i), P.getZ(i)], [N.getX(i), N.getY(i), N.getZ(i)], [U.getX(i), U.getY(i)], S.map); uvs[2 * i] = r[0]; uvs[2 * i + 1] = r[1]; }
+  const ntri = idx.length / 3, step = ntri > 9000 ? 2 : 1;
+  ug.strokeStyle = `rgba(232,125,13,${Math.min(0.95, 0.25 + 1500 / ntri).toFixed(2)})`; ug.lineWidth = ntri > 3000 ? 0.5 : 0.9; ug.beginPath();
+  for (let t = 0; t < ntri; t += step) { for (let e = 0; e < 3; e++) { const a = idx[3 * t + e], b = idx[3 * t + (e + 1) % 3];
+    ug.moveTo(uvs[2 * a] * W, (1 - uvs[2 * a + 1]) * W); ug.lineTo(uvs[2 * b] * W, (1 - uvs[2 * b + 1]) * W); } }
+  ug.stroke();
+  ug.strokeStyle = '#9aa3ad'; ug.lineWidth = 1; ug.strokeRect(0.5, 0.5, W - 1, W - 1);
+}
+
+// ---------------------------------------------------------------- HUD text
+const INFO = [
+  ['Mesh UV', '(u, v) stored at each vertex by the modeller\n(unwrapped with seams, then interpolated)'],
+  ['Planar', 'u = x/2 + ½      v = y/2 + ½\nparallel projection along z: stretches on the sides'],
+  ['Cylindrical', 'u = atan2(−z, x)/2π + ½      v = y/4 + ½\nwraps like a can label; caps degenerate'],
+  ['Spherical', 'u = atan2(−z, x)/2π + ½\nv = 1 − acos(y/|p|)/π      pinches at the poles'],
+  ['Box', 'pick the axis of the largest |nᵢ|\nand project on that face: seams where it switches'],
+  ['Triplanar', 'c = wₓ·T(zy) + w_y·T(xz) + w_z·T(xy)\nw = |n|ᵏ / Σ|n|ᵏ      no UVs, soft seams'],
+];
+function hud() { document.getElementById('hname').textContent = INFO[S.map][0] + (S.map > 0 && S.map < 5 ? (S.perPixel ? ' · per pixel' : ' · per vertex') : '');
+  document.getElementById('hform').textContent = INFO[S.map][1]; }
+
+// ---------------------------------------------------------------- state & UI
+const S = { obj: 'sphere', map: 0, perPixel: 1, rep: 1, k: 4, res: 4, wire: false, spin: true, tex: 'grid', texObj: TEX.grid };
+const $ = id => document.getElementById(id);
+function sync() {
+  $('obj').value = S.obj; $('map').value = S.map; $('rep').value = S.rep; $('k').value = S.k; $('res').value = S.res; $('tex').value = S.tex;
+  $('wire').checked = S.wire; $('spin').checked = S.spin;
+  $('repv').textContent = S.rep + '×'; $('kv').textContent = S.k; $('resv').textContent = ['', 'very low', 'low', 'medium', 'high', 'very high', 'ultra'][S.res];
+  document.querySelectorAll('#evalseg button').forEach(b => b.classList.toggle('on', +b.dataset.e === S.perPixel));
+  S.texObj = TEX[S.tex]; Object.assign(material.uniforms, {}); material.uniforms.tex.value = S.texObj;
+  material.uniforms.mode.value = S.map; material.uniforms.perPixel.value = S.perPixel; material.uniforms.rep.value = S.rep; material.uniforms.k.value = S.k;
+  if (wire) wire.visible = S.wire; hud();
+}
+$('obj').onchange = e => { S.obj = e.target.value; sync(); rebuild(); };
+$('map').onchange = e => { S.map = +e.target.value; sync(); drawUV(); };
+$('tex').onchange = e => { S.tex = e.target.value; sync(); drawUV(); };
+$('rep').oninput = e => { S.rep = +e.target.value; sync(); };
+$('k').oninput = e => { S.k = +e.target.value; sync(); };
+$('res').oninput = e => { S.res = +e.target.value; sync(); rebuild(); };
+$('wire').onchange = e => { S.wire = e.target.checked; sync(); };
+$('spin').onchange = e => { S.spin = e.target.checked; };
+document.querySelectorAll('#evalseg button').forEach(b => b.onclick = () => { S.perPixel = +b.dataset.e; sync(); });
+const PRESETS = {
+  globe: { obj: 'sphere', map: 3, tex: 'earth', perPixel: 1, rep: 1, res: 4, wire: false },
+  label: { obj: 'cyl', map: 2, tex: 'grid', perPixel: 1, rep: 1, res: 4, wire: false },
+  seam: { obj: 'blob', map: 3, tex: 'grid', perPixel: 0, rep: 1, res: 2, wire: true },
+  box: { obj: 'blob', map: 4, tex: 'brick', perPixel: 1, rep: 2, res: 4, wire: false },
+};
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { Object.assign(S, PRESETS[b.dataset.p]); sync(); rebuild();
+  if (b.dataset.p === 'seam') { mesh.rotation.y = 2.13; } });
+
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+sync(); rebuild();
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta(); if (S.spin) mesh.rotation.y += dt * 0.35; wire.rotation.copy(mesh.rotation);
+  controls.update(); renderer.render(scene, camera);
+});
+window.__lab = { S, sync, rebuild };
+</script>
+</body>
+</html>

@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloth Lab</title>
+<meta name="claude:search" content="A cloth simulation lab: a grid of particles joined by springs, solved with explicit mass-spring or XPBD. Scenarios include a curtain, a flag in the wind and a drop on a sphere, with strain colours and a stability readout.">
+<style>
+  :root { --bg:#22262b; --panel:#2e343b; --panel2:#373e46; --text:#e9ecef; --muted:#9aa3ad; --accent:#e87d0d; --blue:#4aa3df; --green:#7cc36a; --red:#e2525c; --line:#454d57; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: Calibri, "Segoe UI", system-ui, sans-serif; }
+  #app { display:grid; grid-template-columns: 340px 1fr; height:100vh; }
+  aside { overflow-y:auto; padding:12px 14px 20px; background:var(--panel); }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--muted); font-size:13px; margin-bottom:6px; }
+  h2 { font-size:12.5px; text-transform:uppercase; letter-spacing:.08em; margin:14px 0 6px; }
+  h2.phys { color:var(--green); } h2.num { color:var(--blue); } h2.scn { color:var(--accent); } h2.vis { color:var(--muted); }
+  .row { display:grid; grid-template-columns: 112px 1fr 56px; gap:6px; align-items:center; font-size:13px; margin:3px 0; }
+  .row input[type=range] { width:100%; accent-color:var(--accent); }
+  .row.num input[type=range] { accent-color:var(--blue); } .row.phys input[type=range] { accent-color:var(--green); }
+  .row .v { text-align:right; font-family:Consolas, monospace; font-size:12px; color:var(--text); }
+  .btns { display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
+  button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; font-size:13px; cursor:pointer; text-align:left; }
+  button:hover { border-color:var(--accent); } button.on { background:var(--accent); color:#1b1b1b; border-color:var(--accent); }
+  .seg { display:flex; gap:4px; } .seg button { flex:1; text-align:center; }
+  label.ck { font-size:13px; display:inline-flex; gap:5px; align-items:center; margin-right:10px; cursor:pointer; }
+  .card { background:var(--panel2); border-radius:8px; padding:9px 11px; font-size:12.5px; line-height:1.45; margin-top:8px; }
+  .card b { color:var(--accent); }
+  #stage { position:relative; overflow:hidden; min-width:0; min-height:0; }
+  #stage > canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:absolute; left:12px; top:10px; font-size:13px; line-height:1.5; background:rgba(20,22,26,.72); padding:8px 11px; border-radius:8px; pointer-events:none; min-width:250px; }
+  #hud .k { color:var(--muted); } #hud .bad { color:var(--red); font-weight:700; } #hud .ok { color:var(--green); font-weight:700; } #hud .warn { color:#f0c050; font-weight:700; }
+  #boom { position:absolute; left:50%; top:45%; transform:translate(-50%,-50%); background:rgba(226,82,92,.95); color:#fff; padding:14px 20px; border-radius:10px; font-size:17px; display:none; text-align:center; }
+  #boom button { margin-top:8px; text-align:center; }
+  #hint { position:absolute; left:12px; bottom:10px; font-size:12px; color:var(--muted); pointer-events:none; }
+  .legend span { display:inline-block; width:12px; height:3px; margin:0 4px 2px 8px; vertical-align:middle; }
+  @media (max-width: 900px) { #app { grid-template-columns:1fr; grid-template-rows: 60vh auto; height:auto; } #stage { order:-1; height:60vh; } aside { overflow:visible; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Cloth Lab</h1>
+    <div class="sub">A grid of particles joined by springs (or constraints). Green = <b style="color:var(--green)">physical</b> parameters, blue = <b style="color:var(--blue)">numerical</b> ones.</div>
+
+    <h2 class="scn">Scenario</h2>
+    <div class="btns" id="scenarios"></div>
+
+    <h2 class="num">Solver</h2>
+    <div class="seg" id="solverSeg">
+      <button data-s="ms" class="on">Mass–spring<br><small>explicit (sympl. Euler)</small></button>
+      <button data-s="pbd">XPBD<br><small>position-based</small></button>
+    </div>
+    <div id="numRows"></div>
+
+    <h2 class="phys">Material</h2>
+    <div id="physRows"></div>
+    <div style="margin:4px 0"><label class="ck"><input type="checkbox" id="kStruct" checked>structural</label><label class="ck"><input type="checkbox" id="kShear" checked>shear</label><label class="ck"><input type="checkbox" id="kBend" checked>bending</label></div>
+
+    <h2 class="phys">Environment</h2>
+    <div id="envRows"></div>
+    <div><label class="ck"><input type="checkbox" id="sphereOn">sphere collider</label><label class="ck"><input type="checkbox" id="floorOn" checked>floor</label></div>
+
+    <h2 class="vis">Display</h2>
+    <div><label class="ck"><input type="checkbox" id="showStrain" checked>strain colours</label><label class="ck"><input type="checkbox" id="showSprings">springs</label><label class="ck"><input type="checkbox" id="showPts">particles</label></div>
+    <div class="legend" style="font-size:12px;color:var(--muted);margin-top:4px">springs:<span style="background:#e2525c"></span>structural<span style="background:#4aa3df"></span>shear<span style="background:#7cc36a"></span>bending</div>
+    <div style="margin-top:10px" class="btns"><button id="reset">↺ Reset</button><button id="pause">❚❚ Pause</button></div>
+    <div class="card" id="explain"></div>
+  </aside>
+  <main id="stage">
+    <div id="hud"></div>
+    <div id="boom">The simulation exploded!<br><small>stiffness too high for this time step: lower k, add substeps, or switch to XPBD</small><br><button id="boomReset">↺ Reset</button></div>
+    <div id="hint">Drag the cloth with the mouse · right-drag to orbit · scroll to zoom · Computer Animation — Lecture 5</div>
+  </main>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ------------------------------------------------------------------ parameters
+const P = {
+  solver: 'ms', n: 25, size: 2.0,
+  substeps: 20, iters: 10,
+  mass: 0.005,           // kg per particle
+  kStruct: 2000, kShear: 500, kBend: 50, // N/m
+  damp: 0.05,            // spring damping ratio (fraction of critical)
+  air: 0.4,              // air drag coefficient
+  grav: 9.81, wind: 0, turb: 0.5,
+  stiff: 1.0,            // XPBD: 1 = stiff (compliance 0)
+};
+const NUM = [
+  ['substeps', 'Substeps / frame', 1, 60, 1, v => v],
+  ['iters', 'XPBD iterations', 1, 40, 1, v => v],
+];
+const PHYS = [
+  ['mass', 'Mass / particle', -3, -0.5, 0.01, v => Math.pow(10, v), v => v.toFixed(3) + ' kg', true],
+  ['kStruct', 'k structural', 1, 4.5, 0.01, v => Math.pow(10, v), v => fmtK(v), true],
+  ['kShear', 'k shear', 0, 4.5, 0.01, v => Math.pow(10, v), v => fmtK(v), true],
+  ['kBend', 'k bending', -1, 4, 0.01, v => Math.pow(10, v), v => fmtK(v), true],
+  ['damp', 'Spring damping', 0, 1, 0.01, v => v, v => v.toFixed(2)],
+  ['air', 'Air drag', 0, 3, 0.01, v => v, v => v.toFixed(2)],
+];
+const ENV = [
+  ['grav', 'Gravity', 0, 20, 0.01, v => v, v => v.toFixed(1) + ' m/s²'],
+  ['wind', 'Wind', 0, 15, 0.1, v => v, v => v.toFixed(1) + ' m/s'],
+  ['turb', 'Turbulence', 0, 1, 0.01, v => v, v => v.toFixed(2)],
+];
+function fmtK(v) { return v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v < 10 ? v.toFixed(1) : v.toFixed(0); }
+
+const rowsEl = {};
+function makeRows(list, parentId, cls) {
+  const par = document.getElementById(parentId);
+  for (const [key, label, min, max, step, map, fmt, log] of list) {
+    const el = document.createElement('div'); el.className = 'row ' + cls;
+    const inv = log ? Math.log10(P[key]) : P[key];
+    el.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${inv}"><span class="v"></span>`;
+    const inp = el.querySelector('input'), out = el.querySelector('.v');
+    const upd = () => { P[key] = map(+inp.value); out.textContent = fmt ? fmt(P[key]) : P[key]; };
+    inp.addEventListener('input', upd); upd();
+    rowsEl[key] = { inp, upd, log };
+    par.appendChild(el);
+  }
+}
+makeRows(NUM, 'numRows', 'num'); makeRows(PHYS, 'physRows', 'phys'); makeRows(ENV, 'envRows', 'phys');
+function setP(key, val) { P[key] = val; const r = rowsEl[key]; if (r) { r.inp.value = r.log ? Math.log10(val) : val; r.upd(); } }
+
+// ------------------------------------------------------------------ three.js scene
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2b2f35);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 100); camera.position.set(2.6, 1.9, 4.2);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 0.9, 0); controls.enableDamping = true;
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3f46, 1.2));
+const key = new THREE.DirectionalLight(0xffffff, 2.0); key.position.set(3, 5, 3); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; Object.assign(key.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 }); scene.add(key);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.95 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(12, 24, 0x555c66, 0x444a53); grid.position.y = 0.001; scene.add(grid);
+const SPH = { c: new THREE.Vector3(0, 0.6, 0), r: 0.55 };
+const sphere = new THREE.Mesh(new THREE.SphereGeometry(SPH.r * 0.985, 48, 24), new THREE.MeshStandardMaterial({ color: 0x8a929c, roughness: 0.5 }));
+sphere.position.copy(SPH.c); sphere.castShadow = true; sphere.receiveShadow = true; scene.add(sphere);
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.4, 16), new THREE.MeshStandardMaterial({ color: 0x8a929c }));
+pole.castShadow = true; scene.add(pole);
+
+let _rs = '';
+function resize() { const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(devicePixelRatio, 2); if (!w || !h) return; const key = w + 'x' + h + '@' + dpr; if (key !== _rs) { _rs = key; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); } camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(stage);
+window.addEventListener('resize', resize); resize();
+
+// ------------------------------------------------------------------ cloth state
+let N, X, V, Xp, pin, springs, geo, mesh, springLines, ptsObj, strainCol, scenario = 'twopins', exploded = false, paused = false;
+const SPR_COL = { 0: [0.89, 0.32, 0.36], 1: [0.29, 0.64, 0.87], 2: [0.49, 0.76, 0.42] };
+
+function build() {
+  N = P.n; const h = P.size / (N - 1);
+  X = new Float32Array(N * N * 3); V = new Float32Array(N * N * 3); Xp = new Float32Array(N * N * 3); pin = new Uint8Array(N * N);
+  const idx = (i, j) => j * N + i;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const k = idx(i, j) * 3, u = i * h - P.size / 2, v = j * h;
+    if (scenario === 'drop') { X[k] = u; X[k + 1] = 1.6; X[k + 2] = v - P.size / 2; }
+    else if (scenario === 'flag') { X[k] = u + P.size / 2 + 0.03; X[k + 1] = 2.3 - v * 0.65; X[k + 2] = 0; }
+    else { X[k] = u; X[k + 1] = 2.2; X[k + 2] = -v + 0.0; }
+  }
+  if (scenario === 'twopins') { pin[idx(0, 0)] = 1; pin[idx(N - 1, 0)] = 1; }
+  if (scenario === 'curtain') for (let i = 0; i < N; i++) pin[idx(i, 0)] = 1;
+  if (scenario === 'flag') for (let j = 0; j < N; j++) pin[idx(0, j)] = 1;
+  if (scenario === 'hammock') { pin[idx(0, 0)] = pin[idx(N - 1, 0)] = pin[idx(0, N - 1)] = pin[idx(N - 1, N - 1)] = 1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = idx(i, j) * 3; X[k + 1] = 1.4; X[k + 2] = j * h - P.size / 2; } }
+  Xp.set(X);
+  springs = [];
+  const add = (a, b, type) => { const dx = X[a*3]-X[b*3], dy = X[a*3+1]-X[b*3+1], dz = X[a*3+2]-X[b*3+2]; springs.push([a, b, Math.hypot(dx, dy, dz), type, 0]); };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (i < N - 1) add(idx(i, j), idx(i + 1, j), 0);
+    if (j < N - 1) add(idx(i, j), idx(i, j + 1), 0);
+    if (i < N - 1 && j < N - 1) { add(idx(i, j), idx(i + 1, j + 1), 1); add(idx(i + 1, j), idx(i, j + 1), 1); }
+    if (i < N - 2) add(idx(i, j), idx(i + 2, j), 2);
+    if (j < N - 2) add(idx(i, j), idx(i, j + 2), 2);
+  }
+  sphere.visible = document.getElementById('sphereOn').checked;
+  // render objects
+  if (mesh) { scene.remove(mesh, springLines, ptsObj); geo.dispose(); }
+  geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(X, 3));
+  strainCol = new Float32Array(N * N * 3).fill(1);
+  geo.setAttribute('color', new THREE.BufferAttribute(strainCol, 3));
+  const ind = [];
+  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = idx(i, j), b = idx(i + 1, j), c = idx(i, j + 1), d = idx(i + 1, j + 1); ind.push(a, c, b, b, c, d); }
+  geo.setIndex(ind); geo.computeVertexNormals();
+  mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, roughness: 0.75 }));
+  mesh.castShadow = true; mesh.receiveShadow = true; scene.add(mesh);
+  const lp = new Float32Array(springs.length * 6), lc = new Float32Array(springs.length * 6);
+  springs.forEach((s, k) => { const c = SPR_COL[s[3]]; lc.set(c, k * 6); lc.set(c, k * 6 + 3); });
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(lp, 3)); lg.setAttribute('color', new THREE.BufferAttribute(lc, 3));
+  springLines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
+  springLines.visible = document.getElementById('showSprings').checked; scene.add(springLines);
+  ptsObj = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.035, color: 0xffffff }));
+  ptsObj.visible = document.getElementById('showPts').checked; scene.add(ptsObj);
+  pole.visible = scenario === 'flag'; pole.position.set(0, 1.2, 0);
+  exploded = false; document.getElementById('boom').style.display = 'none';
+}
+
+// ------------------------------------------------------------------ forces & solvers
+const F = () => new Float32Array(N * N * 3);
+let Fbuf;
+let tSim = 0;
+function windAt(t, x, y) { // gusty wind along +x with a little z
+  const g = 1 + P.turb * (0.6 * Math.sin(1.7 * t + 0.9 * y) + 0.4 * Math.sin(3.1 * t + 2.3 * x));
+  return [P.wind * g, 0, P.wind * 0.25 * P.turb * Math.sin(2.3 * t)];
+}
+function aeroForces(Fo, t) {
+  // drag on each triangle ~ ((w - v)·n) n * area, distributed to its 3 vertices
+  const idx = geo.index.array;
+  for (let q = 0; q < idx.length; q += 3) {
+    const a = idx[q] * 3, b = idx[q + 1] * 3, c = idx[q + 2] * 3;
+    const e1x = X[b] - X[a], e1y = X[b+1] - X[a+1], e1z = X[b+2] - X[a+2];
+    const e2x = X[c] - X[a], e2y = X[c+1] - X[a+1], e2z = X[c+2] - X[a+2];
+    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const len = Math.hypot(nx, ny, nz) || 1e-9, area = 0.5 * len; nx /= len; ny /= len; nz /= len;
+    const vx = (V[a] + V[b] + V[c]) / 3, vy = (V[a+1] + V[b+1] + V[c+1]) / 3, vz = (V[a+2] + V[b+2] + V[c+2]) / 3;
+    const w = windAt(t, X[a], X[a + 1]);
+    const rx = w[0] - vx, ry = w[1] - vy, rz = w[2] - vz;
+    const f = P.air * 1.2 * (rx * nx + ry * ny + rz * nz) * area / 3;
+    for (const p of [a, b, c]) { Fo[p] += f * nx; Fo[p+1] += f * ny; Fo[p+2] += f * nz; }
+  }
+}
+function kOf(type) { return type === 0 ? P.kStruct : type === 1 ? P.kShear : P.kBend; }
+function enabled(type) { return type === 0 ? document.getElementById('kStruct').checked : type === 1 ? document.getElementById('kShear').checked : document.getElementById('kBend').checked; }
+
+function collide(i) {
+  const k = i * 3;
+  if (document.getElementById('floorOn').checked && X[k + 1] < 0.005) { X[k + 1] = 0.005; if (V[k+1] < 0) V[k + 1] = 0; V[k] *= 0.9; V[k + 2] *= 0.9; }
+  if (document.getElementById('sphereOn').checked) {
+    const dx = X[k] - SPH.c.x, dy = X[k + 1] - SPH.c.y, dz = X[k + 2] - SPH.c.z, d = Math.hypot(dx, dy, dz), R = SPH.r + 0.012;
+    if (d < R) {
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      X[k] = SPH.c.x + nx * R; X[k + 1] = SPH.c.y + ny * R; X[k + 2] = SPH.c.z + nz * R;
+      const vn = V[k] * nx + V[k + 1] * ny + V[k + 2] * nz;
+      if (vn < 0) { V[k] -= vn * nx; V[k + 1] -= vn * ny; V[k + 2] -= vn * nz; }
+      V[k] *= 0.98; V[k + 1] *= 0.98; V[k + 2] *= 0.98;   // friction
+    }
+  }
+}
+
+function stepMassSpring(dt) {
+  const n = N * N, m = P.mass;
+  Fbuf.fill(0);
+  for (let i = 0; i < n; i++) Fbuf[i * 3 + 1] -= m * P.grav;
+  aeroForces(Fbuf, tSim);
+  for (const s of springs) {
+    if (!enabled(s[3])) continue;
+    const a = s[0] * 3, b = s[1] * 3, k = kOf(s[3]);
+    const dx = X[b] - X[a], dy = X[b+1] - X[a+1], dz = X[b+2] - X[a+2];
+    const L = Math.hypot(dx, dy, dz) || 1e-9, ux = dx / L, uy = dy / L, uz = dz / L;
+    const rv = (V[b] - V[a]) * ux + (V[b+1] - V[a+1]) * uy + (V[b+2] - V[a+2]) * uz;
+    const c = P.damp * 2 * Math.sqrt(k * m);                  // fraction of critical damping
+    const f = k * (L - s[2]) + c * rv;
+    Fbuf[a] += f * ux; Fbuf[a+1] += f * uy; Fbuf[a+2] += f * uz;
+    Fbuf[b] -= f * ux; Fbuf[b+1] -= f * uy; Fbuf[b+2] -= f * uz;
+  }
+  for (let i = 0; i < n; i++) {
+    if (pin[i] || i === dragIdx) continue;
+    const k = i * 3;
+    V[k] += dt * Fbuf[k] / m; V[k+1] += dt * Fbuf[k+1] / m; V[k+2] += dt * Fbuf[k+2] / m;   // symplectic Euler: v first ...
+    X[k] += dt * V[k]; X[k+1] += dt * V[k+1]; X[k+2] += dt * V[k+2];                     // ... then x with the new v
+    collide(i);
+  }
+}
+
+function stepXPBD(dt) {
+  const n = N * N, m = P.mass, w = 1 / m;
+  Fbuf.fill(0);
+  aeroForces(Fbuf, tSim);
+  for (let i = 0; i < n; i++) {
+    const k = i * 3; Xp[k] = X[k]; Xp[k+1] = X[k+1]; Xp[k+2] = X[k+2];
+    if (pin[i] || i === dragIdx) continue;
+    V[k] += dt * Fbuf[k] / m; V[k+1] += dt * (Fbuf[k+1] / m - P.grav); V[k+2] += dt * Fbuf[k+2] / m;
+    X[k] += dt * V[k]; X[k+1] += dt * V[k+1]; X[k+2] += dt * V[k+2];
+  }
+  for (const s of springs) s[4] = 0;
+  for (let it = 0; it < P.iters; it++) {
+    for (const s of springs) {
+      if (!enabled(s[3])) continue;
+      const a = s[0], b = s[1], wa = (pin[a] || a === dragIdx) ? 0 : w, wb = (pin[b] || b === dragIdx) ? 0 : w;
+      if (wa + wb === 0) continue;
+      const A = a * 3, B = b * 3;
+      const dx = X[B] - X[A], dy = X[B+1] - X[A+1], dz = X[B+2] - X[A+2];
+      const L = Math.hypot(dx, dy, dz) || 1e-9;
+      const C = L - s[2];
+      const alpha = 1 / (kOf(s[3]) * dt * dt);                // compliance = 1/k, scaled by dt²
+      const dl = (-C - alpha * s[4]) / (wa + wb + alpha); s[4] += dl;
+      const ux = dx / L, uy = dy / L, uz = dz / L;
+      X[A] -= wa * dl * ux; X[A+1] -= wa * dl * uy; X[A+2] -= wa * dl * uz;
+      X[B] += wb * dl * ux; X[B+1] += wb * dl * uy; X[B+2] += wb * dl * uz;
+    }
+  }
+  const keep = 1 - Math.min(0.5, P.damp * 0.02);
+  for (let i = 0; i < n; i++) {
+    const k = i * 3;
+    if (pin[i] || i === dragIdx) { V[k] = V[k+1] = V[k+2] = 0; continue; }
+    V[k] = (X[k] - Xp[k]) / dt * keep; V[k+1] = (X[k+1] - Xp[k+1]) / dt * keep; V[k+2] = (X[k+2] - Xp[k+2]) / dt * keep;
+    collide(i);
+  }
+}
+
+// ------------------------------------------------------------------ mouse dragging
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let dragIdx = -1, dragPlane = new THREE.Plane(), dragPt = new THREE.Vector3();
+function pick(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+}
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  pick(e); const hit = ray.intersectObject(mesh)[0]; if (!hit) return;
+  const f = hit.face; let best = f.a, bd = 1e9;
+  for (const v of [f.a, f.b, f.c]) { const d = hit.point.distanceToSquared(new THREE.Vector3(X[v*3], X[v*3+1], X[v*3+2])); if (d < bd) { bd = d; best = v; } }
+  dragIdx = best; dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), hit.point);
+  renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (dragIdx < 0) return; pick(e);
+  if (ray.ray.intersectPlane(dragPlane, dragPt)) { const k = dragIdx * 3; X[k] = dragPt.x; X[k+1] = dragPt.y; X[k+2] = dragPt.z; V[k] = V[k+1] = V[k+2] = 0; }
+});
+renderer.domElement.addEventListener('pointerup', () => { dragIdx = -1; });
+
+// ------------------------------------------------------------------ UI wiring
+const SCEN = [
+  ['twopins', 'Two pins', 'hanging from two corners'],
+  ['curtain', 'Curtain', 'top edge pinned'],
+  ['drop', 'Drop on sphere', 'free fall + collision'],
+  ['flag', 'Flag in wind', 'edge pinned, wind 8 m/s'],
+  ['hammock', 'Trampoline', 'four corners pinned'],
+  ['stiff', 'Stiff & explicit', 'try to make it explode'],
+];
+const scBtns = {};
+SCEN.forEach(([id, name, note]) => {
+  const b = document.createElement('button'); b.innerHTML = `${name}<br><small style="color:var(--muted)">${note}</small>`;
+  b.onclick = () => loadScenario(id); document.getElementById('scenarios').appendChild(b); scBtns[id] = b;
+});
+function setSolver(s) { if (s !== P.solver) { if (s === 'pbd') { setP('substeps', 8); setP('iters', 4); } else setP('substeps', 20); } P.solver = s; document.querySelectorAll('#solverSeg button').forEach(b => b.classList.toggle('on', b.dataset.s === s)); explain(); }
+document.querySelectorAll('#solverSeg button').forEach(b => b.onclick = () => setSolver(b.dataset.s));
+function loadScenario(id) {
+  Object.entries(scBtns).forEach(([k, b]) => b.classList.toggle('on', k === id));
+  scenario = id === 'stiff' ? 'twopins' : id;
+  document.getElementById('sphereOn').checked = id === 'drop';
+  setP('wind', id === 'flag' ? 8 : 0);
+  if (id === 'stiff') { setSolver('ms'); setP('substeps', 2); setP('kStruct', 8000); setP('kShear', 3000); setP('kBend', 300); }
+  else { if (P.substeps < 12) setP('substeps', 20); if (P.kStruct > 4000) { setP('kStruct', 2000); setP('kShear', 500); setP('kBend', 50); } }
+  build(); Fbuf = F(); tSim = 0;
+}
+document.getElementById('reset').onclick = () => { build(); Fbuf = F(); tSim = 0; };
+document.getElementById('boomReset').onclick = () => { build(); Fbuf = F(); tSim = 0; };
+document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶ Play' : '❚❚ Pause'; };
+document.getElementById('showSprings').onchange = (e) => springLines.visible = e.target.checked;
+document.getElementById('showPts').onchange = (e) => ptsObj.visible = e.target.checked;
+document.getElementById('sphereOn').onchange = (e) => sphere.visible = e.target.checked;
+['solverSeg'].forEach(() => {});
+function explain() {
+  document.getElementById('explain').innerHTML = P.solver === 'ms'
+    ? `<b>Mass–spring, explicit.</b> Each spring pushes/pulls with F = k (L − L₀) + damping; particles move with symplectic Euler. Stable only if the time step resolves the fastest oscillation: <b>ω·Δt ≲ 2</b>, with ω = √(Σk/m) (Σk = all springs on one particle). Stiffer cloth or lighter particles ⇒ more substeps. Blender's Cloth is also a mass–spring model, but integrated <i>implicitly</i>, so it does not explode — it becomes damped and stretchy instead.`
+    : `<b>XPBD (extended position-based dynamics).</b> Predict positions, then project each spring as a <i>distance constraint</i> with compliance α = 1/k. Unconditionally stable: it never explodes, but with few iterations the cloth looks <b>stretchier</b> than k says. Tip (Macklin 2019, “small steps”): more <i>substeps</i> with few iterations beats many iterations. Same family as Blender 5.2's experimental XPBD Solver node and most game-engine cloth.`;
+}
+explain();
+
+// ------------------------------------------------------------------ main loop
+function strainColours() {
+  if (!document.getElementById('showStrain').checked) { strainCol.fill(0.9); strainCol.forEach((_, i) => { if (i % 3 === 0) strainCol[i] = 0.91; else if (i % 3 === 1) strainCol[i] = 0.49; else strainCol[i] = 0.05; }); geo.attributes.color.needsUpdate = true; return 0; }
+  const acc = new Float32Array(N * N), cnt = new Float32Array(N * N); let maxS = 0;
+  for (const s of springs) if (s[3] === 0) {
+    const a = s[0] * 3, b = s[1] * 3;
+    const L = Math.hypot(X[b] - X[a], X[b+1] - X[a+1], X[b+2] - X[a+2]); const e = (L - s[2]) / s[2];
+    acc[s[0]] += e; acc[s[1]] += e; cnt[s[0]]++; cnt[s[1]]++; maxS = Math.max(maxS, e);
+  }
+  for (let i = 0; i < N * N; i++) {
+    const e = acc[i] / cnt[i]; // -0.1 .. +0.2
+    const t = Math.max(-1, Math.min(1, e / 0.1));
+    const c = t >= 0 ? [0.95, 0.85 - 0.6 * t, 0.75 - 0.65 * t] : [0.75 + 0.2 * t, 0.85 + 0.1 * t, 0.95];
+    strainCol.set(c, i * 3);
+  }
+  geo.attributes.color.needsUpdate = true;
+  return maxS;
+}
+const hud = document.getElementById('hud');
+let last = performance.now(), simMs = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dtFrame = 1 / 60;
+  if (!paused && !exploded) {
+    const t0 = performance.now();
+    const h = dtFrame / P.substeps;
+    for (let s = 0; s < P.substeps; s++) { (P.solver === 'ms' ? stepMassSpring : stepXPBD)(h); tSim += h; }
+    simMs = simMs * 0.9 + (performance.now() - t0) * 0.1;
+    for (let i = 0; i < X.length; i++) if (!isFinite(X[i]) || Math.abs(X[i]) > 50) { exploded = true; document.getElementById('boom').style.display = 'block'; break; }
+  }
+  if (!exploded) {
+    geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+    const lp = springLines.geometry.attributes.position.array;
+    if (springLines.visible) { springs.forEach((s, k) => { lp.set(X.subarray(s[0]*3, s[0]*3+3), k*6); lp.set(X.subarray(s[1]*3, s[1]*3+3), k*6+3); }); springLines.geometry.attributes.position.needsUpdate = true; }
+    const maxS = strainColours();
+    const h = dtFrame / P.substeps, kEff = 4 * P.kStruct + 4 * P.kShear + 4 * P.kBend, w = Math.sqrt(kEff / P.mass), wdt = w * h;   // a particle feels up to 12 springs
+    const stab = P.solver === 'ms' ? (wdt < 1.2 ? `<span class="ok">${wdt.toFixed(2)} — stable</span>` : wdt < 2 ? `<span class="warn">${wdt.toFixed(2)} — at the limit</span>` : `<span class="bad">${wdt.toFixed(2)} — unstable</span>`) : `<span class="ok">always stable</span>`;
+    hud.innerHTML = `<span class="k">solver</span> ${P.solver === 'ms' ? 'mass–spring (explicit)' : 'XPBD, ' + P.iters + ' iterations'}<br>` +
+      `<span class="k">Δt</span> ${(h * 1000).toFixed(2)} ms  (${P.substeps} substeps/frame)<br>` +
+      `<span class="k">ω·Δt</span> ${stab} <span class="k">(ω = √(Σk/m))</span><br>` +
+      `<span class="k">max stretch</span> ${(maxS * 100).toFixed(1)} %   <span class="k">sim</span> ${simMs.toFixed(1)} ms/frame<br>` +
+      `<span class="k">${N}×${N} particles · ${springs.length} springs</span>`;
+  }
+  controls.update(); renderer.render(scene, camera);
+}
+loadScenario('twopins');
+requestAnimationFrame(frame);
+window.__ready = true;
+window.__api = { loadScenario, setP, setSolver, P };
+</script>
+</body>
+</html>

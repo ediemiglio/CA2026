@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computer Animation — interactive demos</title>
+<meta name="claude:search" content="Home page of the interactive demos for a computer animation course: keyframes and F-curves, physical forces, inverse kinematics, facial animation, cloth, crowds, L-systems, texture mapping and sampling, bump mapping, procedural textures and volumetric clouds. Each demo is a card with a small drawing and a short description.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm studio index for a course; IDEA: a shelf of lab cards, grouped like the chapters of an animation pipeline;
+   PICTURE: a small drawn diagram per demo in the demos' own Blender-grey and orange; COLOUR: charcoal, orange accent, blue support;
+   TYPE: Space Grotesk titles + Inter body; LAYOUT: title band, three chapters of cards, footer */
+:root{color-scheme:light dark;--bg:light-dark(#f4f1ec,#22262b);--panel:light-dark(#ffffff,#2e343b);--ink:light-dark(#1d2126,#e9ecef);--muted:light-dark(#5c6670,#9aa3ad);--line:light-dark(#dcd6cc,#454d57);--acc:#e87d0d;--blue:#4aa3df}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top p{color:var(--muted);max-width:64ch;margin:14px 0 0;font-size:17px}
+.kick{color:var(--acc);font-weight:500;font-size:14px;margin-bottom:10px}
+h1{font-size:clamp(34px,5vw,52px)}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+.toc a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:22px;padding:9px 16px;font-size:15px;min-height:44px;display:inline-flex;align-items:center}
+.toc a:hover,.toc a:focus-visible{border-color:var(--acc);outline:none}
+</style>
+<header class="band top">
+  <div class="wrap">
+    <div class="kick">Computer Animation</div>
+    <h1>Interactive demos for the course</h1>
+    <p>Fourteen browser labs, from keyframes to clouds. Open one beside the slides and play with the parameters during the lecture; every demo has a "← Home" link back here.</p>
+    <nav class="toc"><a href="#motion">Keyframes and physics</a><a href="#kinematics">Kinematics</a><a href="#faces">Faces</a><a href="#sim">Simulation and growth</a><a href="#shading">Textures and volumes</a></nav>
+  </div>
+</header>
+
+<style>
+.chap{padding-top:0}
+.chap h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:6px}
+.chap>.wrap>p{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.5vw,28px)}
+.card{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;color:inherit;text-decoration:none;transition:transform .2s,border-color .2s}
+.card:hover,.card:focus-visible{transform:translateY(-4px);border-color:var(--acc);outline:none}
+.art{background:#2b2f35;aspect-ratio:16/8;display:block}
+.art svg{width:100%;height:100%;display:block}
+.body{padding:20px 22px 22px;display:flex;flex-direction:column;gap:8px;flex:1}
+h3{font-size:clamp(21px,2.2vw,26px)}
+.body p{margin:0;color:var(--muted)}
+.go{margin-top:auto;padding-top:8px;font-weight:500;color:var(--acc);min-height:44px;display:flex;align-items:center}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+</style>
+
+<section class="band chap" id="motion"><div class="wrap">
+  <h2>Keyframes and physics</h2>
+  <p>How motion is specified: by curves the animator draws, or by forces a simulator integrates.</p>
+  <div class="grid">
+    <a class="card" href="fcurve.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="An ease-in ease-out F-curve with two keyframes and handles">
+        <g stroke="#3a4048"><path d="M40 30v140M120 30v140M200 30v140M280 30v140M360 30v140M40 170h330M40 100h330M40 30h330"/></g>
+        <path d="M50 160 C140 160 260 40 350 40" stroke="#f09a32" stroke-width="4" fill="none"/>
+        <path d="M50 160h80M350 40h-80" stroke="#cfd4da" stroke-width="1.5"/><circle cx="130" cy="160" r="5" fill="#cfd4da"/><circle cx="270" cy="40" r="5" fill="#cfd4da"/>
+        <path d="M50 152l8 8-8 8-8-8z M350 32l8 8-8 8-8-8z" fill="#fff" stroke="#f09a32" stroke-width="2"/>
+        <g fill="#9aa3ad"><circle cx="72" cy="159" r="2"/><circle cx="95" cy="156" r="2"/><circle cx="120" cy="148" r="2"/><circle cx="150" cy="134" r="2"/><circle cx="185" cy="112" r="2"/><circle cx="220" cy="88" r="2"/><circle cx="252" cy="68" r="2"/><circle cx="282" cy="54" r="2"/><circle cx="310" cy="45" r="2"/><circle cx="332" cy="41" r="2"/></g>
+        <path d="M200 30v140" stroke="#4d9dff" stroke-width="2"/>
+      </svg></span>
+      <span class="body"><h3>F-Curve Lab</h3><p>Keyframes, Bézier handles and interpolation in a Blender-style graph editor. A car drives the curve while velocity and acceleration are plotted below.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="forces.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A projectile parabola with velocity and weight arrows, next to a spring">
+        <path d="M30 170h340" stroke="#555b63" stroke-width="2"/>
+        <path d="M40 170 Q150 -20 260 170" stroke="#f09a32" stroke-width="3" fill="none" stroke-dasharray="6 6"/>
+        <circle cx="120" cy="78" r="11" fill="#f09a32"/>
+        <path d="M120 78l38-20" stroke="#4d9dff" stroke-width="4"/><path d="M158 58l-12 0 6 9z" fill="#4d9dff"/>
+        <path d="M120 78v40" stroke="#ff5566" stroke-width="4"/><path d="M120 122l-6-10h12z" fill="#ff5566"/>
+        <path d="M290 60h8l8 12 8-24 8 24 8-24 8 24 8-12h6" stroke="#ddd" stroke-width="2.5" fill="none"/>
+        <rect x="280" y="40" width="8" height="40" fill="#777"/><rect x="356" y="48" width="26" height="26" rx="3" fill="#f09a32"/>
+        <text x="290" y="110" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">m ẍ = −k x − k_d ẋ</text>
+      </svg></span>
+      <span class="body"><h3>Forces Lab</h3><p>Gravity, spring and damper, friction, viscosity and centripetal force, with sliders for each coefficient and a ghost of the previous run to compare.</p><span class="go">Open the lab →</span></span>
+    </a>
+  </div>
+</div></section>
+
+<section class="band chap" id="kinematics"><div class="wrap">
+  <h2>Kinematics</h2>
+  <p>Moving a chain of bones: set the joint angles (forward), or ask for a hand position and let a solver find the angles (inverse).</p>
+  <div class="grid">
+    <a class="card" href="ik.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A four-bone arm reaching a red target inside a shaded workspace">
+        <circle cx="70" cy="150" r="150" fill="#7aa6d9" opacity=".1"/>
+        <rect x="52" y="130" width="14" height="44" fill="#2f9e7e"/>
+        <g stroke="#cfd4da" stroke-width="9" stroke-linecap="round"><path d="M70 150L120 80M120 80L195 60M195 60L250 95M250 95L300 120"/></g>
+        <g fill="#2f9e7e"><circle cx="70" cy="150" r="7"/><circle cx="120" cy="80" r="7"/><circle cx="195" cy="60" r="7"/></g><circle cx="250" cy="95" r="9" fill="#f0a040"/>
+        <circle cx="300" cy="120" r="7" fill="#ffd23a"/><circle cx="312" cy="128" r="9" fill="#e8453c"/>
+        <path d="M250 95L300 120M250 95L312 128" stroke="#ffd23a" stroke-width="1.5"/>
+        <text x="300" y="40" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">FK · analytic · CCD · FABRIK</text>
+      </svg></span>
+      <span class="body"><h3>IK Lab</h3><p>Drag a target and compare forward kinematics, the analytic two-bone solution, CCD and FABRIK. Joint limits, tolerance and a convergence chart on a log scale.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="fabrik.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="FABRIK construction: a grey chain, an orange backward pass and a blue forward pass toward a target">
+        <rect x="0" y="0" width="400" height="200" fill="#f7f7f4"/>
+        <g stroke="#9aa0a6" stroke-width="5" opacity=".6"><path d="M80 170L90 110L150 75L215 70"/></g>
+        <g stroke="#e5891d" stroke-width="5"><path d="M115 150L130 95L190 80L265 110"/></g>
+        <g stroke="#2b7bd6" stroke-width="5"><path d="M80 170L105 115L165 92L238 113"/></g>
+        <circle cx="80" cy="170" r="7" fill="#2f9e7e"/><circle cx="265" cy="110" r="9" fill="#d93b30"/>
+        <circle cx="190" cy="80" r="48" fill="none" stroke="#e5891d" stroke-dasharray="4 4"/>
+        <g font-family="Cambria,Times New Roman,serif" font-size="15"><text x="272" y="105" fill="#d93b30">t</text><text x="150" y="68" fill="#e5891d">p′</text><text x="232" y="132" fill="#2b7bd6">p″</text></g>
+      </svg></span>
+      <span class="body"><h3>FABRIK step by step</h3><p>One joint at a time through the backward and forward reaching passes, with the construction lines and circles of the slides. Step, play or solve.</p><span class="go">Open the walkthrough →</span></span>
+    </a>
+  </div>
+</div></section>
+
+<section class="band chap" id="faces"><div class="wrap">
+  <h2>Faces</h2>
+  <p>Lecture 4: facial animation on the same 3D face, through the animator's blendshapes and the psychologist's Action Units.</p>
+  <div class="grid">
+    <a class="card" href="blendshapes.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A face with an open jaw and two weight sliders">
+        <path d="M95 85 Q95 25 150 23 Q205 25 205 85 L203 120 Q196 180 150 186 Q104 180 97 120 Z" fill="#d9a184"/>
+        <path d="M95 80 Q100 15 150 17 Q200 15 205 80 Q190 45 150 43 Q110 45 95 80Z" fill="#3a2a20"/>
+        <ellipse cx="130" cy="96" rx="9" ry="5" fill="#f3f0ea"/><ellipse cx="170" cy="96" rx="9" ry="5" fill="#f3f0ea"/>
+        <path d="M126 140 Q150 133 174 140 Q170 170 150 171 Q130 170 126 140Z" fill="#4a1515"/>
+        <text x="245" y="70" fill="#e9ecef" font-family="Consolas,monospace" font-size="13">jawOpen</text>
+        <rect x="245" y="80" width="120" height="6" rx="3" fill="#454d57"/><rect x="245" y="80" width="84" height="6" rx="3" fill="#e87d0d"/>
+        <text x="245" y="115" fill="#e9ecef" font-family="Consolas,monospace" font-size="13">mouthSmile</text>
+        <rect x="245" y="125" width="120" height="6" rx="3" fill="#454d57"/><rect x="245" y="125" width="30" height="6" rx="3" fill="#4aa3df"/>
+        <text x="245" y="165" fill="#e87d0d" font-family="Consolas,monospace" font-size="14">v = v₀ + Σ wᵢ Δᵢ</text>
+      </svg></span>
+      <span class="body"><h3>Blendshapes explained</h3><p>The blend formula with ARKit-named shapes, sparse deltas as a heat map, linear limits, corrective shapes and animated weight curves.</p><span class="go">Open the explainer →</span></span>
+    </a>
+    <a class="card" href="facs.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A smiling face with the FACS code 6D + 12D">
+        <path d="M195 85 Q195 25 250 23 Q305 25 305 85 L303 120 Q296 180 250 186 Q204 180 197 120 Z" fill="#d9a184"/>
+        <path d="M195 80 Q200 15 250 17 Q300 15 305 80 Q290 45 250 43 Q210 45 195 80Z" fill="#3a2a20"/>
+        <path d="M220 100 q10-8 20 0 M260 100 q10-8 20 0" stroke="#5b3b20" stroke-width="4" fill="none" stroke-linecap="round"/>
+        <ellipse cx="226" cy="120" rx="12" ry="6" fill="#e9967a" opacity=".6"/><ellipse cx="274" cy="120" rx="12" ry="6" fill="#e9967a" opacity=".6"/>
+        <path d="M222 145 Q250 172 278 145 Q250 155 222 145Z" fill="#c06459"/>
+        <g font-family="Space Grotesk,Inter,sans-serif" font-weight="700">
+          <rect x="30" y="40" width="100" height="32" rx="8" fill="#373e46"/><text x="44" y="62" fill="#e9ecef" font-size="14">AU6</text><text x="104" y="62" fill="#e87d0d" font-size="14">D</text>
+          <rect x="30" y="82" width="100" height="32" rx="8" fill="#373e46"/><text x="44" y="104" fill="#e9ecef" font-size="14">AU12</text><text x="104" y="104" fill="#e87d0d" font-size="14">D</text>
+          <text x="30" y="150" fill="#e9ecef" font-size="18">6D + 12D</text>
+        </g>
+      </svg></span>
+      <span class="body"><h3>FACS explorer</h3><p>Twenty Action Units with intensities A to E, Ekman's emotion prototypes, Duchenne vs polite smile, and the matching ARKit shapes.</p><span class="go">Open the explorer →</span></span>
+    </a>
+  </div>
+</div></section>
+
+<section class="band chap" id="sim"><div class="wrap">
+  <h2>Simulation and growth</h2>
+  <p>Lecture 5: many simple elements following local rules (springs, steering behaviours, rewriting rules) produce cloth, flocks, crowds and plants.</p>
+  <div class="grid">
+    <a class="card" href="cloth.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A cloth pinned at two corners, drawn as a sagging grid with springs">
+        <g stroke="#e2525c" stroke-width="1.5" fill="none">
+          <path d="M100 30 Q200 70 300 30"/><path d="M104 60 Q200 105 296 60"/><path d="M110 90 Q200 135 290 90"/><path d="M118 120 Q200 162 282 120"/><path d="M126 150 Q200 185 274 150"/>
+          <path d="M100 30 L126 150"/><path d="M150 42 L162 168"/><path d="M200 50 L200 172"/><path d="M250 42 L238 168"/><path d="M300 30 L274 150"/>
+        </g>
+        <g stroke="#4aa3df" stroke-width="1" opacity=".7"><path d="M100 30 L150 82 M150 42 L104 60 M200 50 L250 82 M250 42 L200 92"/></g>
+        <circle cx="100" cy="30" r="7" fill="#e87d0d"/><circle cx="300" cy="30" r="7" fill="#e87d0d"/>
+        <text x="300" y="185" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">mass–spring · XPBD</text>
+      </svg></span>
+      <span class="body"><h3>Cloth Lab</h3><p>Particles joined by structural, shear and bending springs. Compare explicit mass–spring with XPBD, push the stiffness until it explodes, and drop the cloth on a sphere or into the wind.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="crowd.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A flock of triangular boids and one boid's perception radius">
+        <circle cx="200" cy="100" r="62" fill="none" stroke="#9aa3ad" stroke-dasharray="4 4"/><circle cx="200" cy="100" r="26" fill="none" stroke="#e2525c" stroke-dasharray="3 3"/>
+        <g fill="#f0c050">
+          <path d="M200 100l-14-6v12z" transform="rotate(-20 200 100)"/><path d="M240 82l-14-6v12z" transform="rotate(-25 240 82)"/><path d="M168 120l-14-6v12z" transform="rotate(-15 168 120)"/>
+          <path d="M230 130l-14-6v12z" transform="rotate(-30 230 130)"/><path d="M170 72l-14-6v12z" transform="rotate(-10 170 72)"/><path d="M120 150l-14-6v12z" transform="rotate(-20 120 150)"/>
+          <path d="M300 60l-14-6v12z" transform="rotate(-25 300 60)"/><path d="M330 110l-14-6v12z" transform="rotate(-15 330 110)"/><path d="M80 80l-14-6v12z" transform="rotate(-20 80 80)"/>
+        </g>
+        <g stroke-width="3"><path d="M200 100l-16 12" stroke="#e2525c"/><path d="M200 100l24-9" stroke="#4aa3df"/><path d="M200 100l10 6" stroke="#7cc36a"/></g>
+      </svg></span>
+      <span class="body"><h3>Crowd Lab</h3><p>Reynolds' boids with separation, alignment and cohesion, then pedestrians in a corridor, a crossing and a bottleneck with social forces or reciprocal velocity obstacles.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="lsystem.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A branching plant drawn by a turtle from an L-system">
+        <g stroke-linecap="round" fill="none">
+          <path d="M120 190 V130" stroke="#8c5c33" stroke-width="5"/>
+          <path d="M120 130 L95 95 M120 130 L148 92 M120 150 L100 128" stroke="#9e7338" stroke-width="3.5"/>
+          <path d="M95 95 L78 62 M95 95 L110 60 M148 92 L135 58 M148 92 L170 62 M100 128 L80 112" stroke="#8c9940" stroke-width="2.5"/>
+          <path d="M78 62 L68 40 M78 62 L88 38 M110 60 L104 36 M110 60 L122 40 M135 58 L128 34 M135 58 L146 36 M170 62 L166 38 M170 62 L186 44 M80 112 L64 98" stroke="#7cc36a" stroke-width="1.8"/>
+        </g>
+        <g font-family="Consolas,monospace" font-size="14"><text x="220" y="70" fill="#9aa3ad">ω: X</text><text x="220" y="96" fill="#f0c050">X → F[+X]F[-X]+X</text><text x="220" y="122" fill="#f0c050">F → FF</text><text x="220" y="156" fill="#e87d0d">n = 7, δ = 20°</text></g>
+      </svg></span>
+      <span class="body"><h3>L-system Lab</h3><p>Edit the axiom and the rules, watch the string grow step by step, and let a 2D or 3D turtle draw fractals, plants and stochastic bushes from The Algorithmic Beauty of Plants.</p><span class="go">Open the lab →</span></span>
+    </a>
+  </div>
+</div></section>
+
+<section class="band chap" id="shading"><div class="wrap">
+  <h2>Textures and volumes</h2>
+  <p>Lecture 7: how a surface gets its texture coordinates, how textures are sampled and filtered, how height becomes detail, and how procedural noise builds surfaces and clouds.</p>
+  <div class="grid">
+    <a class="card" href="mapping.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A sphere with a lettered UV grid and its flat UV layout">
+        <defs><clipPath id="sph"><circle cx="110" cy="100" r="70"/></clipPath></defs>
+        <g clip-path="url(#sph)"><rect x="40" y="30" width="140" height="140" fill="#4a7bb0"/>
+          <g stroke="#ffffff" stroke-opacity=".6" fill="none"><ellipse cx="110" cy="100" rx="70" ry="22"/><ellipse cx="110" cy="100" rx="70" ry="50"/><path d="M40 100h140"/><ellipse cx="110" cy="100" rx="22" ry="70"/><ellipse cx="110" cy="100" rx="50" ry="70"/><path d="M110 30v140"/></g></g>
+        <circle cx="110" cy="100" r="70" fill="none" stroke="#e87d0d" stroke-width="2"/>
+        <rect x="230" y="40" width="130" height="130" fill="#373e46" stroke="#9aa3ad"/>
+        <g stroke="#e87d0d" stroke-opacity=".8"><path d="M262 40v130M295 40v130M328 40v130M230 72h130M230 105h130M230 138h130"/></g>
+        <text x="236" y="190" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">(u, v) = f(x, y, z)</text>
+      </svg></span>
+      <span class="body"><h3>Mapping Lab</h3><p>Mesh UVs, planar, cylindrical, spherical, box and triplanar projections on six objects, with the UV layout beside the 3D view. See seams, pinching at the poles and per-vertex vs per-pixel evaluation.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="sampling.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A checker floor in perspective with mip levels tinted by distance">
+        <rect width="400" height="200" fill="#c9d3de"/>
+        <path d="M0 200 L400 200 L240 70 L160 70 Z" fill="#23272d"/>
+        <path d="M60 200 L200 70 M140 200 L200 70 M260 200 L200 70 M340 200 L200 70" stroke="#f2efe8" stroke-width="10"/>
+        <path d="M30 175h340M70 145h260M110 118h180M140 96h120" stroke="#f2efe8" stroke-width="6"/>
+        <path d="M160 70 L240 70 L262 88 L138 88 Z" fill="#3e63dd" opacity=".55"/><path d="M138 88 L262 88 L300 120 L100 120 Z" fill="#46a758" opacity=".45"/><path d="M100 120 L300 120 L350 160 L50 160 Z" fill="#f08c00" opacity=".35"/>
+      </svg></span>
+      <span class="body"><h3>Sampling Lab</h3><p>A textured floor in perspective: nearest, bilinear and trilinear filtering, the mip pyramid with each level coloured, and anisotropic filtering against aliasing and blur.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="bump.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A height profile used as bump and as displacement">
+        <path d="M30 120 h340" stroke="#9aa3ad" stroke-width="2" stroke-dasharray="5 5"/>
+        <path d="M30 120 C50 120 50 90 70 90 S90 120 110 120 S130 90 150 90 S170 120 190 120 S210 90 230 90 S250 120 270 120 S290 90 310 90 S330 120 350 120 L370 120" stroke="#e87d0d" stroke-width="3" fill="none"/>
+        <g stroke="#4f8fd8" stroke-width="2"><path d="M70 90v-24M150 90v-24M230 90v-24M310 90v-24M50 108l-14-14M90 108l14-14M130 108l-14-14M170 108l14-14"/></g>
+        <text x="30" y="160" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">bump: tilt the normal · displacement: move the vertex</text>
+        <text x="30" y="40" fill="#e87d0d" font-family="Consolas,monospace" font-size="14">p′ = p + h(u, v)·s·n</text>
+      </svg></span>
+      <span class="body"><h3>Bump and displacement</h3><p>One height function used four ways: bump, normal map, displacement and displacement plus bump. Watch the silhouette, the terminator and the effect of mesh resolution.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="procedural.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="Voronoi cells next to a noise profile curve">
+        <rect x="20" y="20" width="170" height="160" fill="#2e343b"/>
+        <g stroke="#e9ecef" stroke-width="2" fill="none"><path d="M20 70 L70 60 L95 20 M70 60 L80 120 L20 135 M80 120 L140 110 L160 20 M140 110 L150 180 M140 110 L190 95"/></g>
+        <g fill="#e87d0d"><circle cx="45" cy="40" r="4"/><circle cx="125" cy="55" r="4"/><circle cx="45" cy="95" r="4"/><circle cx="110" cy="150" r="4"/><circle cx="170" cy="140" r="4"/><circle cx="175" cy="55" r="4"/></g>
+        <path d="M215 140 C230 80 245 150 260 110 S280 60 295 100 S315 150 330 90 S350 120 365 70 L380 95" stroke="#e87d0d" stroke-width="2.5" fill="none"/>
+        <path d="M215 140 C240 110 270 120 300 105 S350 95 380 90" stroke="#9aa3ad" stroke-width="1.5" fill="none"/>
+        <text x="215" y="180" fill="#9aa3ad" font-family="Inter,sans-serif" font-size="13">fBm = Σ rᵏ noise(Lᵏ p)</text>
+      </svg></span>
+      <span class="body"><h3>Procedural textures</h3><p>fBm noise, ridged multifractal, Voronoi, wave, wood and marble, with the parameter names of Blender's texture nodes, colour ramps, domain warping and a profile of the function.</p><span class="go">Open the lab →</span></span>
+    </a>
+    <a class="card" href="cloud.html">
+      <span class="art"><svg viewBox="0 0 400 200" role="img" aria-label="A cumulus cloud lit by the sun with a view ray marching through it">
+        <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d6cb7"/><stop offset="1" stop-color="#9eb7d8"/></linearGradient></defs>
+        <rect width="400" height="200" fill="url(#sky)"/>
+        <circle cx="340" cy="40" r="16" fill="#fff3d0"/>
+        <g fill="#f4f6f8"><circle cx="150" cy="110" r="40"/><circle cx="200" cy="90" r="50"/><circle cx="250" cy="112" r="38"/><rect x="110" y="110" width="180" height="40"/></g>
+        <path d="M110 150 H290" stroke="#b8c2cf" stroke-width="6"/>
+        <path d="M20 170 L320 70" stroke="#e87d0d" stroke-width="2" stroke-dasharray="6 6"/>
+        <g fill="#e87d0d"><circle cx="140" cy="130" r="4"/><circle cx="176" cy="118" r="4"/><circle cx="212" cy="106" r="4"/><circle cx="248" cy="94" r="4"/></g>
+      </svg></span>
+      <span class="body"><h3>Cloud Lab</h3><p>Volumetric clouds ray-marched in the browser: Perlin–Worley density, phase functions, Beer–Lambert transmittance and multiple scattering, with presets from cumulus to cirrus and the formulas on screen.</p><span class="go">Open the lab →</span></span>
+    </a>
+  </div>
+</div></section>
+
+<style>footer{color:var(--muted);font-size:14px;padding-top:0}</style>
+<footer class="band"><div class="wrap">All demos run in the browser with three.js loaded from a CDN, so they need an internet connection and WebGL. A recent desktop browser works best.</div></footer>
+</body>
+</html>

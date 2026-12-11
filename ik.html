@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IK Lab — forward and inverse kinematics</title>
+<meta name="claude:search" content="An interactive 2D arm for forward and inverse kinematics: drag a target and compare the analytic two-bone solution, CCD and FABRIK, with joint limits and a convergence chart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e6e6e6; --panel:#f3f3f3; --line:#bdbdbd; --text:#1d1d1d; --muted:#5d5d5d; --graph:#fbfbfb; --grid:#e3e3e3;
+  --accent:#e5891d; --cur:#d4780f; --ghost:#9a9a9a; --ref:#2b7bd6; --btn:#d4d4d4; --btnh:#c4c4c4;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --graph:#232323; --grid:#303030; --accent:#f0a040; --cur:#f09a32; --ghost:#6f6f6f; --ref:#58a6ff; --btn:#3a3a3a; --btnh:#474747; }
+}
+:root[data-theme="dark"]{ --bg:#1d1d1d; --panel:#2a2a2a; --line:#3d3d3d; --text:#e4e4e4; --muted:#9a9a9a; --graph:#232323; --grid:#303030; --accent:#f0a040; --cur:#f09a32; --ghost:#6f6f6f; --ref:#58a6ff; --btn:#3a3a3a; --btnh:#474747; }
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:"Barlow Semi Condensed","Segoe UI",system-ui,sans-serif;font-size:15px}
+.app{display:grid;grid-template-rows:auto 1fr;height:100%;gap:4px;padding:4px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:var(--panel);padding:8px 12px;border-radius:6px}
+header h1{font-size:18px;margin:0 6px 0 0;font-weight:700}
+.tabs{display:flex;flex-wrap:wrap;gap:4px}
+button,select{font:inherit;color:var(--text);background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:4px 11px;min-height:30px;cursor:pointer}
+button:hover,select:hover{background:var(--btnh)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ref);outline-offset:1px}
+button.on{background:var(--accent);color:#1a1a1a;border-color:var(--accent)}
+.main{display:grid;grid-template-columns:1fr 330px;gap:4px;min-height:0}
+.left{display:grid;grid-template-rows:1.6fr 1fr;gap:4px;min-height:0}
+.vp{position:relative;background:#393939;border-radius:6px;overflow:hidden;min-height:240px;touch-action:none;cursor:crosshair}
+.vp canvas{display:block}
+.hud{position:absolute;left:10px;top:8px;font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px;color:#eee;background:rgba(20,20,20,.6);padding:8px 10px;border-radius:5px;pointer-events:none;line-height:1.5;white-space:pre}
+.legend{position:absolute;right:10px;bottom:8px;font-size:13px;color:#ddd;background:rgba(20,20,20,.6);padding:6px 9px;border-radius:5px;pointer-events:none}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin:0 5px 0 10px}
+.hint{position:absolute;left:50%;transform:translateX(-50%);top:8px;font-size:13px;color:#ddd;background:rgba(20,20,20,.6);padding:4px 10px;border-radius:5px;pointer-events:none}
+.chart{position:relative;background:var(--graph);border-radius:6px;overflow:hidden;min-height:170px}
+.chart canvas{position:absolute;inset:0;width:100%;height:100%}
+.ctitle{position:absolute;left:54px;top:6px;font-size:13px;font-weight:600;pointer-events:none}
+.ckey{position:absolute;right:12px;top:6px;font-size:12.5px;color:var(--muted);pointer-events:none}
+.ckey i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin:0 4px 0 10px}
+.side{background:var(--panel);border-radius:6px;padding:12px 14px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.side h2{margin:0;font-size:19px}
+.formula{font-family:"Cambria Math","Cambria","Times New Roman",serif;font-size:17px;background:var(--graph);border-radius:5px;padding:8px 10px;text-align:center;line-height:1.5}
+.side p{margin:0;color:var(--muted);line-height:1.38;font-size:14px}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.ctl label{font-weight:600}
+.ctl output{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.ctl input[type=range]{grid-column:1/3;width:100%;accent-color:var(--accent)}
+.ctl small{grid-column:1/3;color:var(--muted);font-size:12.5px;margin-top:-2px}
+.chk{display:flex;align-items:center;gap:8px;font-weight:600}
+.chk input{accent-color:var(--accent);width:16px;height:16px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.try{background:var(--graph);border-radius:5px;padding:8px 10px}
+.try b{display:block;margin-bottom:3px}
+.try ol{margin:0;padding-left:18px;color:var(--muted);font-size:14px;line-height:1.4}
+.hidden{display:none!important}
+@media (max-width:860px){
+  .app{height:auto;min-height:100%}
+  .main{grid-template-columns:1fr}
+  .left{grid-template-rows:52vh 200px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <a href="index.html" style="color:var(--muted);font-size:14px;text-decoration:none;font-weight:600">← Home</a>
+    <h1>IK Lab</h1>
+    <div class="tabs" role="tablist" id="tabs">
+      <button data-m="fk" role="tab">Forward (FK)</button>
+      <button data-m="analytic" role="tab">Analytic 2-bone</button>
+      <button data-m="ccd" class="on" role="tab">CCD</button>
+      <button data-m="fabrik" role="tab">FABRIK</button>
+    </div>
+    <div class="row">
+      <button id="play">❚❚ Pause</button>
+      <button id="step" title="One step (CCD: one joint; others: one iteration)">Step ▸</button>
+      <button id="rand" title="Random target">Random target</button>
+      <button id="resetPose" title="Back to the rest pose">↺ Rest pose</button>
+      <button id="clearGhost" title="Remove the comparison curve">Clear ghost</button>
+      <button id="theme" title="Toggle light/dark">◐</button>
+    </div>
+  </header>
+  <div class="main">
+    <div class="left">
+      <div class="vp" id="vp"><div class="hud" id="hud"></div><div class="hint" id="hint">drag anywhere to move the target</div><div class="legend"><i style="background:#e8453c"></i>target D<i style="background:#ffd23a"></i>end effector E<i style="background:#f0a040"></i>active joint</div></div>
+      <div class="chart"><canvas id="chart"></canvas><div class="ctitle" id="ctitle">distance |E − D| vs iteration (log scale)</div><div class="ckey"><i style="background:var(--cur)"></i>this run<i style="background:var(--ghost)"></i>previous run</div></div>
+    </div>
+    <aside class="side" id="side">
+      <div>
+        <h2 id="title"></h2>
+      </div>
+      <div class="formula" id="formula"></div>
+      <p id="desc"></p>
+      <div class="ctl" id="ctlLinks"><label for="nLinks">Number of links</label><output id="oLinks"></output><input type="range" id="nLinks" min="2" max="8" step="1" value="4"><small>2 links = the classic arm (shoulder, elbow)</small></div>
+      <div id="fkSliders" class="hidden" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="ctl" id="ctlIter"><label for="ipf">Iterations per frame</label><output id="oIpf"></output><input type="range" id="ipf" min="0" max="5" step="1" value="1"><small>low values make the convergence visible</small></div>
+      <div class="ctl" id="ctlTol"><label for="tol">Tolerance ε</label><output id="oTol"></output><input type="range" id="tol" min="-6" max="-1" step="0.5" value="-3"><small>stop when |E − D| &lt; ε</small></div>
+      <div class="ctl" id="ctlMax"><label for="maxIt">Maximum iterations</label><output id="oMax"></output><input type="range" id="maxIt" min="1" max="200" step="1" value="50"><small>stop anyway after this many iterations</small></div>
+      <div id="anaOpts" class="hidden"><label class="chk"><input type="checkbox" id="elbow"> Elbow down (the other solution)</label></div>
+      <div id="limOpts" style="display:flex;flex-direction:column;gap:8px">
+        <label class="chk"><input type="checkbox" id="useLim"> Joint limits (all joints except the root)</label>
+        <div class="ctl"><label for="lim">Limit ±</label><output id="oLim"></output><input type="range" id="lim" min="10" max="180" step="5" value="60"></div>
+      </div>
+      <label class="chk" id="wsWrap"><input type="checkbox" id="showWs" checked> Show reachable workspace</label>
+      <div class="try"><b>Try in class</b><ol id="try"></ol></div>
+    </aside>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $ = id => document.getElementById(id);
+const D2R = Math.PI/180;
+
+/* ---------- theme ---------- */
+$("theme").onclick = () => {
+  const r = document.documentElement;
+  const dark = getComputedStyle(r).getPropertyValue("--bg").trim() === "#1d1d1d";
+  r.setAttribute("data-theme", dark ? "light" : "dark");
+  drawChart();
+};
+
+/* ---------- model ---------- */
+const TOTAL = 4.2;                 // total reach in world units
+let n = 4, L = [], th = [];        // link lengths, relative joint angles
+let target = new THREE.Vector2(2.4, 1.6);
+let mode = "ccd", playing = true;
+let iter = 0, ccdJoint = -1;       // ccdJoint = joint processed in the current CCD sweep
+let errHist = [], ghost = null, converged = false, runMode = "ccd";
+let EPS = 1e-3, MAXIT = 50, stopReason = "";
+let dragging = false;
+
+function setLinks(k){
+  n = k;
+  // slightly decreasing lengths, like an arm/finger chain
+  const w = []; for (let i=0;i<n;i++) w.push(1 - 0.12*i/(n-1||1));
+  const s = w.reduce((a,b)=>a+b,0);
+  L = w.map(x => x*TOTAL/s);
+  restPose();
+}
+function restPose(){
+  th = new Array(n).fill(0); th[0] = 70*D2R;
+  for (let i=1;i<n;i++) th[i] = -25*D2R;
+  newRun();
+}
+function fk(angles){
+  const p = [new THREE.Vector2(0,0)]; let a = 0;
+  for (let i=0;i<n;i++){ a += angles[i]; const q = p[i].clone(); q.x += L[i]*Math.cos(a); q.y += L[i]*Math.sin(a); p.push(q); }
+  return p;
+}
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+function limitOn(){ return $("useLim").checked && mode !== "fk" && mode !== "analytic"; }
+function clampJoint(i){
+  th[i] = wrap(th[i]);
+  if (i>0 && limitOn()){ const m = +$("lim").value*D2R; th[i] = Math.max(-m, Math.min(m, th[i])); }
+}
+function err(){ const p = fk(th); return p[n].distanceTo(target); }
+
+/* ---------- solvers ---------- */
+function ccdOneJoint(){
+  if (ccdJoint < 0) ccdJoint = n-1;
+  const p = fk(th), J = p[ccdJoint], E = p[n];
+  const a = Math.atan2(target.y-J.y, target.x-J.x) - Math.atan2(E.y-J.y, E.x-J.x);
+  th[ccdJoint] += wrap(a); clampJoint(ccdJoint);
+  ccdJoint--;
+  if (ccdJoint < 0){ ccdJoint = n-1; return true; }   // sweep finished = one iteration
+  return false;
+}
+function ccdIteration(){ ccdJoint = n-1; while(!ccdOneJoint()); }
+
+function fabrikIteration(){
+  const p = fk(th), base = p[0].clone();
+  const reach = L.reduce((a,b)=>a+b,0);
+  if (target.length() > reach){   // unreachable: stretch toward target
+    const ang = Math.atan2(target.y, target.x);
+    for (let i=0;i<n;i++) th[i] = i===0?ang:0;
+    for (let i=0;i<n;i++) clampJoint(i);
+    return;
+  }
+  // backward pass: put the end effector on the target
+  p[n] = target.clone();
+  for (let i=n-1;i>=0;i--){ const d = p[i].clone().sub(p[i+1]).normalize(); p[i] = p[i+1].clone().add(d.multiplyScalar(L[i])); }
+  // forward pass: put the root back on the base
+  p[0] = base;
+  for (let i=0;i<n;i++){ const d = p[i+1].clone().sub(p[i]).normalize(); p[i+1] = p[i].clone().add(d.multiplyScalar(L[i])); }
+  // back to joint angles (so limits can be enforced and the rig stays a hierarchy)
+  let acc = 0;
+  for (let i=0;i<n;i++){ const g = Math.atan2(p[i+1].y-p[i].y, p[i+1].x-p[i].x); th[i] = wrap(g-acc); clampJoint(i); acc += th[i]; }
+}
+
+function analyticSolve(){
+  const L1 = L[0], L2 = L[1], x = target.x, y = target.y;
+  let c = (x*x + y*y - L1*L1 - L2*L2)/(2*L1*L2);
+  const reachable = Math.abs(c) <= 1;
+  c = Math.max(-1, Math.min(1, c));
+  let t2 = Math.acos(c); if ($("elbow").checked) t2 = -t2;
+  const t1 = Math.atan2(y,x) - Math.atan2(L2*Math.sin(t2), L1 + L2*Math.cos(t2));
+  th[0] = t1; th[1] = t2;
+  return reachable;
+}
+
+function iterateOnce(){
+  if (mode === "ccd") ccdIteration();
+  else if (mode === "fabrik") fabrikIteration();
+  iter++; errHist.push(err());
+}
+
+function saveGhost(){
+  if (errHist.length > 2 && (runMode==="ccd"||runMode==="fabrik")) ghost = {data: errHist.slice(), label: runMode};
+}
+function newRun(){
+  if (!dragging) saveGhost();
+  runMode = mode; iter = 0; ccdJoint = -1; converged = false; stopReason = "";
+  errHist = [err()];
+  buildChain(); drawChart();
+}
+
+/* ---------- three.js scene ---------- */
+const vp = $("vp");
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio||1));
+vp.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x393939);
+const cam = new THREE.OrthographicCamera(-5,5,5,-5,-50,50);
+cam.position.set(0,0,10); cam.lookAt(0,0,0);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const dl = new THREE.DirectionalLight(0xffffff, 0.75); dl.position.set(-3,5,8); scene.add(dl);
+
+// grid
+const grid = new THREE.GridHelper(40, 40, 0x5a5a5a, 0x474747); grid.rotation.x = Math.PI/2; grid.position.z = -1; scene.add(grid);
+// axes (X red, Y green)
+function axisLine(x2,y2,col){ const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,-0.5), new THREE.Vector3(x2,y2,-0.5)]); return new THREE.Line(g, new THREE.LineBasicMaterial({color:col})); }
+scene.add(axisLine(1.2,0,0xd9444f)); scene.add(axisLine(0,1.2,0x4e9a2a));
+// wall (the fixed root)
+const wall = new THREE.Mesh(new THREE.BoxGeometry(0.6,2.4,0.6), new THREE.MeshStandardMaterial({color:0x2f9e7e, roughness:.7}));
+wall.position.set(-0.3,0,-0.3); scene.add(wall);
+
+// reachable workspace (annulus)
+let ws = null;
+function buildWorkspace(){
+  if (ws){ scene.remove(ws); ws.geometry.dispose(); }
+  const R = L.reduce((a,b)=>a+b,0);
+  const r = Math.max(0, 2*Math.max(...L) - R);
+  ws = new THREE.Mesh(new THREE.RingGeometry(Math.max(r,0.0001), R, 96), new THREE.MeshBasicMaterial({color:0x7aa6d9, transparent:true, opacity:.10, depthWrite:false}));
+  ws.position.z = -0.9; ws.visible = $("showWs").checked; scene.add(ws);
+}
+
+// chain meshes
+let chainGroup = new THREE.Group(); scene.add(chainGroup);
+let boneMeshes = [], jointMeshes = [];
+const boneMat = () => new THREE.MeshStandardMaterial({color:0xcfd4da, roughness:.55, metalness:.05});
+function boneGeometry(len){
+  // Blender-like octahedral bone pointing along +X
+  const w = Math.min(0.26, len*0.18), h = len*0.18;
+  const v = [0,0,0,  h,w,0,  h,0,w,  h,-w,0,  h,0,-w,  len,0,0];
+  const idx = [0,1,2, 0,2,3, 0,3,4, 0,4,1, 5,2,1, 5,3,2, 5,4,3, 5,1,4];
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v,3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function buildChain(){
+  chainGroup.children.slice().forEach(c=>{ chainGroup.remove(c); if (c.geometry) c.geometry.dispose(); });
+  boneMeshes = []; jointMeshes = [];
+  for (let i=0;i<n;i++){
+    const b = new THREE.Mesh(boneGeometry(L[i]), boneMat()); chainGroup.add(b); boneMeshes.push(b);
+    const j = new THREE.Mesh(new THREE.SphereGeometry(0.13, 20, 14), new THREE.MeshStandardMaterial({color:0x2f9e7e})); chainGroup.add(j); jointMeshes.push(j);
+  }
+  buildWorkspace();
+}
+const effMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 20, 14), new THREE.MeshStandardMaterial({color:0xffd23a, emissive:0x553f00})); scene.add(effMesh);
+const tgtMesh = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 16), new THREE.MeshStandardMaterial({color:0xe8453c, emissive:0x400000})); scene.add(tgtMesh);
+// CCD helper lines (R→E, R→D) as in the lecture figures
+const helperMat = new THREE.LineBasicMaterial({color:0xffd23a});
+const helperRE = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]), helperMat);
+const helperRD = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]), helperMat);
+scene.add(helperRE); scene.add(helperRD);
+// error vector
+const errLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]), new THREE.LineDashedMaterial({color:0xffffff, dashSize:.12, gapSize:.08}));
+scene.add(errLine);
+
+function updateMeshes(){
+  const p = fk(th); let a = 0;
+  for (let i=0;i<n;i++){
+    a += th[i];
+    boneMeshes[i].position.set(p[i].x, p[i].y, 0); boneMeshes[i].rotation.set(0,0,a);
+    jointMeshes[i].position.set(p[i].x, p[i].y, 0);
+    const active = (mode==="ccd" && i===ccdJoint && !converged);
+    jointMeshes[i].material.color.setHex(active ? 0xf0a040 : 0x2f9e7e);
+    jointMeshes[i].scale.setScalar(active ? 1.5 : 1);
+  }
+  effMesh.position.set(p[n].x, p[n].y, 0.05);
+  tgtMesh.position.set(target.x, target.y, 0.05);
+  tgtMesh.visible = mode !== "fk";
+  const showHelp = mode==="ccd" && ccdJoint>=0 && !converged;
+  helperRE.visible = helperRD.visible = showHelp;
+  if (showHelp){
+    const R = p[ccdJoint];
+    helperRE.geometry.setFromPoints([new THREE.Vector3(R.x,R.y,0.1), new THREE.Vector3(p[n].x,p[n].y,0.1)]);
+    helperRD.geometry.setFromPoints([new THREE.Vector3(R.x,R.y,0.1), new THREE.Vector3(target.x,target.y,0.1)]);
+  }
+  errLine.visible = mode !== "fk";
+  errLine.geometry.setFromPoints([new THREE.Vector3(p[n].x,p[n].y,0.08), new THREE.Vector3(target.x,target.y,0.08)]);
+  errLine.computeLineDistances();
+}
+
+function resize(){
+  const w = vp.clientWidth, h = vp.clientHeight;
+  renderer.setSize(w,h);
+  const viewH = 9.6, aspect = w/h;
+  cam.top = viewH*0.58; cam.bottom = -viewH*0.42;
+  cam.left = -viewH*aspect*0.36; cam.right = viewH*aspect*0.64;
+  cam.updateProjectionMatrix();
+  drawChart();
+}
+window.addEventListener("resize", resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(vp);
+
+/* ---------- pointer: drag the target ---------- */
+function setTargetFromEvent(ev){
+  const r = renderer.domElement.getBoundingClientRect();
+  const nx = (ev.clientX - r.left)/r.width, ny = (ev.clientY - r.top)/r.height;
+  target.set(cam.left + nx*(cam.right-cam.left), cam.top - ny*(cam.top-cam.bottom));
+  onTargetMoved();
+}
+function onTargetMoved(){
+  if (mode === "analytic"){ analyticSolve(); }
+  newRun();
+  $("hint").classList.add("hidden");
+}
+vp.addEventListener("pointerdown", ev => { if (mode==="fk") return; saveGhost(); dragging = true; vp.setPointerCapture(ev.pointerId); setTargetFromEvent(ev); });
+vp.addEventListener("pointermove", ev => { if (dragging) setTargetFromEvent(ev); });
+vp.addEventListener("pointerup", () => dragging = false);
+vp.addEventListener("pointercancel", () => dragging = false);
+
+/* ---------- chart ---------- */
+const chart = $("chart"), ctx = chart.getContext("2d");
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function drawChart(){
+  const dpr = Math.min(2, window.devicePixelRatio||1);
+  const W = chart.clientWidth, H = chart.clientHeight; if (!W||!H) return;
+  chart.width = W*dpr; chart.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const x0 = 54, x1 = W-14, y0 = 28, y1 = H-26;
+  const maxIt = Math.max(Math.min(MAXIT, 20), errHist.length-1, ghost ? ghost.data.length-1 : 0, 5);
+  const lmin = Math.min(-4, Math.floor(Math.log10(EPS))-1), lmax = 1;
+  const X = i => x0 + (x1-x0)*i/maxIt;
+  const Y = v => { const l = Math.log10(Math.max(v,10**lmin)); return y1 - (y1-y0)*(Math.min(lmax,l)-lmin)/(lmax-lmin); };
+  ctx.strokeStyle = css("--grid"); ctx.lineWidth = 1; ctx.fillStyle = css("--muted"); ctx.font = "12px 'JetBrains Mono', monospace";
+  for (let l=lmin;l<=lmax;l++){ const y = Y(10**l); ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke(); ctx.textAlign="right"; ctx.fillText("1e"+l, x0-6, y+4); }
+  const stepX = maxIt > 120 ? 40 : maxIt > 60 ? 20 : maxIt > 30 ? 10 : 5;
+  ctx.textAlign = "center";
+  for (let i=0;i<=maxIt;i+=stepX){ ctx.fillText(i, X(i), y1+16); }
+  // epsilon line
+  ctx.setLineDash([4,4]); ctx.strokeStyle = css("--ref"); ctx.beginPath(); ctx.moveTo(x0,Y(EPS)); ctx.lineTo(x1,Y(EPS)); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = css("--ref"); ctx.textAlign="right"; ctx.fillText("ε", x1-2, Y(EPS)-4);
+  function plot(data, col, w){ if (!data || data.length<1) return; ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); data.forEach((v,i)=>{ const x=X(i), y=Y(v); i?ctx.lineTo(x,y):ctx.moveTo(x,y); }); ctx.stroke();
+    ctx.fillStyle = col; data.forEach((v,i)=>{ if (data.length<80){ ctx.beginPath(); ctx.arc(X(i),Y(v),2.4,0,7); ctx.fill(); } }); }
+  if (ghost) plot(ghost.data, css("--ghost"), 2);
+  if (mode!=="fk") plot(errHist, css("--cur"), 2.5);
+  if (ghost){ ctx.fillStyle = css("--ghost"); ctx.textAlign="left"; ctx.font="12px 'Barlow Semi Condensed', sans-serif"; ctx.fillText("ghost: "+ghost.label.toUpperCase(), x0+6, y1-6); }
+}
+
+/* ---------- UI text per mode ---------- */
+const INFO = {
+  fk: { t:"Forward kinematics",
+    f:"θᵢ (given)  →  pᵢ₊₁ = pᵢ + Lᵢ (cos Σθ, sin Σθ)",
+    d:"Set the joint angles yourself: every child inherits the rotation of its parent, exactly as in a Blender armature. The end-effector position is just the composition of the transforms down the chain.",
+    tr:["Rotate only the root: the whole chain follows rigidly.","Try to put the tip on a chosen point: this is why animators like IK.","Increase the number of links and repeat the exercise."] },
+  analytic: { t:"Analytic IK (2 bones)",
+    f:"cos θ₂ = (x² + y² − L₁² − L₂²) / (2 L₁ L₂)<br>θ₁ = atan2(y, x) − atan2(L₂ sin θ₂, L₁ + L₂ cos θ₂)",
+    d:"Closed form by the law of cosines. Exact and instant, but only for simple chains. Two solutions (elbow up / down) whenever the target is strictly inside the workspace.",
+    tr:["Toggle the elbow: same hand, two poses.","Drag the target outside the ring: no solution, the arm points at it.","Put the target exactly on the outer circle: one solution only."] },
+  ccd: { t:"Cyclic Coordinate Descent",
+    f:"for i = n−1 … 0:  θᵢ += ∠(E − pᵢ, D − pᵢ)",
+    d:"One joint at a time, from the tip to the root: rotate the joint so that the line R→E falls on R→D (the two yellow lines). One sweep = one iteration. Cheap and easy to limit, but the tip joints tend to do most of the work.",
+    tr:["Pause and press Step: watch one joint at a time, as in the slides.","Turn on joint limits at ±30°: the solver still works, just finds another pose.","Compare with FABRIK: the grey ghost keeps this run.","Set ε = 1e-6 and max iterations = 5: which limit stops the solver first?"] },
+  fabrik: { t:"FABRIK",
+    f:"backward: pₙ ← D, pᵢ ← pᵢ₊₁ + Lᵢ (pᵢ − pᵢ₊₁)/|·|<br>forward: p₀ ← base, pᵢ₊₁ ← pᵢ + Lᵢ (pᵢ₊₁ − pᵢ)/|·|",
+    d:"Forward And Backward Reaching IK (Aristidou & Lasenby, 2011). Works on positions, not angles: each joint is placed on a line, keeping link lengths. Very few iterations, natural-looking poses, widely used in game engines.",
+    tr:["Count the iterations to reach ε, then compare with CCD.","Use 8 links: the pose is smoother than with CCD.","Drag the target out of reach: the chain stretches in one iteration.","Lower ε to 1e-6: how many more iterations than CCD does it need?"] },
+};
+function refreshUI(){
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.m===mode));
+  const I = INFO[mode];
+  $("title").textContent = I.t; $("formula").innerHTML = I.f; $("desc").textContent = I.d;
+  $("try").innerHTML = I.tr.map(s=>"<li>"+s+"</li>").join("");
+  $("ctlLinks").classList.toggle("hidden", mode==="analytic");
+  $("ctlIter").classList.toggle("hidden", mode==="fk"||mode==="analytic");
+  $("ctlTol").classList.toggle("hidden", !(mode==="ccd"||mode==="fabrik"));
+  $("ctlMax").classList.toggle("hidden", !(mode==="ccd"||mode==="fabrik"));
+  $("anaOpts").classList.toggle("hidden", mode!=="analytic");
+  $("limOpts").classList.toggle("hidden", mode==="fk"||mode==="analytic");
+  $("fkSliders").classList.toggle("hidden", mode!=="fk");
+  $("hint").textContent = mode==="fk" ? "use the sliders on the right" : "drag anywhere to move the target";
+  ["play","step"].forEach(id => $(id).disabled = (mode==="fk"||mode==="analytic"));
+  $("oLinks").textContent = n; $("oIpf").textContent = $("ipf").value; $("oTol").textContent = fmtTol(); $("oMax").textContent = $("maxIt").value; $("oLim").textContent = $("lim").value+"°";
+  if (mode==="fk") buildFkSliders();
+}
+function buildFkSliders(){
+  const box = $("fkSliders"); box.innerHTML = "";
+  for (let i=0;i<n;i++){
+    const d = document.createElement("div"); d.className = "ctl";
+    const deg = Math.round(wrap(th[i])/D2R);
+    d.innerHTML = `<label for="fk${i}">θ${sub(i+1)} ${i===0?"(root)":""}</label><output id="ofk${i}">${deg}°</output><input type="range" id="fk${i}" min="-180" max="180" step="1" value="${deg}">`;
+    box.appendChild(d);
+    d.querySelector("input").addEventListener("input", e => { th[i] = +e.target.value*D2R; $("ofk"+i).textContent = e.target.value+"°"; });
+  }
+}
+function sub(k){ return String(k).split("").map(c=>"₀₁₂₃₄₅₆₇₈₉"[+c]).join(""); }
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  const prev = mode; mode = b.dataset.m;
+  if (mode==="analytic" && n!==2){ setLinks(2); $("nLinks").value = 2; }
+  if (mode==="analytic") analyticSolve();
+  if (prev!==mode) newRun();
+  refreshUI();
+});
+$("nLinks").oninput = e => { setLinks(+e.target.value); refreshUI(); };
+$("ipf").oninput = () => refreshUI();
+$("tol").oninput = () => { EPS = 10**(+$("tol").value); refreshUI(); converged = false; stopReason = ""; checkStop(); drawChart(); };
+$("maxIt").oninput = () => { MAXIT = +$("maxIt").value; refreshUI(); converged = false; stopReason = ""; checkStop(); drawChart(); };
+function fmtTol(){ const v = 10**(+$("tol").value); const e = Math.floor(Math.log10(v)+1e-9), m = v/10**e; return (Math.abs(m-1)<1e-6 ? "" : m.toFixed(0)+"×") + "1e" + e; }
+function checkStop(){ if (err() < EPS){ converged = true; stopReason = "tol"; } else if (iter >= MAXIT){ converged = true; stopReason = "max"; } }
+$("lim").oninput = () => { refreshUI(); newRun(); };
+$("useLim").onchange = () => newRun();
+$("elbow").onchange = () => { analyticSolve(); newRun(); };
+$("showWs").onchange = e => { if (ws) ws.visible = e.target.checked; };
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing ? "❚❚ Pause" : "▶ Play"; };
+$("step").onclick = () => {
+  if (converged) return;
+  if (mode==="ccd"){ const done = ccdOneJoint(); if (done){ iter++; errHist.push(err()); checkStop(); drawChart(); } }
+  else if (mode==="fabrik"){ iterateOnce(); checkStop(); drawChart(); }
+};
+$("rand").onclick = () => {
+  const R = L.reduce((a,b)=>a+b,0); const a = (Math.random()*1.6-0.5)*Math.PI/1.2, r = R*(0.35+0.6*Math.random());
+  target.set(Math.max(0.4, r*Math.cos(a)), r*Math.sin(a)); onTargetMoved();
+};
+$("resetPose").onclick = () => { restPose(); if (mode==="analytic") analyticSolve(); refreshUI(); };
+$("clearGhost").onclick = () => { ghost = null; drawChart(); };
+
+/* ---------- loop ---------- */
+function hudText(){
+  const p = fk(th), e = p[n].distanceTo(target);
+  const deg = th.map(a => (wrap(a)/D2R).toFixed(0).padStart(4)).join("");
+  let s = `θ (deg):${deg}\nE = (${p[n].x.toFixed(2)}, ${p[n].y.toFixed(2)})`;
+  if (mode!=="fk"){ s += `\nD = (${target.x.toFixed(2)}, ${target.y.toFixed(2)})\n|E−D| = ${e.toExponential(2)}`; }
+  if (mode==="ccd"||mode==="fabrik") s += `\niterations: ${iter} / ${MAXIT}${stopReason==="tol"?"  ✓ within ε":stopReason==="max"?"  ✗ max iterations":""}`;
+  if (mode==="analytic"){ const R = L[0]+L[1], d = target.length(); s += d > R+1e-9 || d < Math.abs(L[0]-L[1])-1e-9 ? "\nunreachable: no solution" : "\nreachable: 2 solutions"; }
+  return s;
+}
+let lastChart = 0;
+function loop(t){
+  if (playing && !converged && (mode==="ccd"||mode==="fabrik")){
+    const k = +$("ipf").value;
+    // slow the visible pace a bit: at most ~15 iterations per second when k=1
+    if (k>0 && (!loop.last || t - loop.last > 65)){
+      loop.last = t;
+      for (let j=0;j<k;j++){ checkStop(); if (converged) break; iterateOnce(); }
+      checkStop();
+      if (t - lastChart > 60){ drawChart(); lastChart = t; }
+    }
+  }
+  updateMeshes();
+  $("hud").textContent = hudText();
+  renderer.render(scene, cam);
+  requestAnimationFrame(loop);
+}
+
+setLinks(4); refreshUI(); resize(); newRun();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

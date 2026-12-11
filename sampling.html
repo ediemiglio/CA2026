@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sampling Lab — Computer Animation, Lecture 7</title>
+<meta name="claude:search" content="A texture sampling lab: a textured floor seen in perspective with nearest, bilinear and trilinear filtering, mip-map levels coloured, and anisotropic filtering to remove aliasing and blur.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#1d2126; --panel:#262b31; --panel2:#2e343b; --line:#3a414a; --txt:#e6e8eb; --mut:#9aa3ad; --or:#E87D0D; --bl:#4f8fd8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.35 Calibri, Carlito, "Segoe UI", Arial, sans-serif; overflow:hidden; }
+  #panel { position:absolute; left:0; top:0; bottom:0; width:290px; background:var(--panel); border-right:1px solid var(--line); padding:14px 16px; overflow-y:auto; }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--mut); font-size:12.5px; margin-bottom:12px; }
+  h2 { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--mut); margin:16px 0 6px; border-top:1px solid var(--line); padding-top:10px; }
+  label { display:block; margin:7px 0 2px; font-size:13px; }
+  select, button { width:100%; background:var(--panel2); color:var(--txt); border:1px solid var(--line); border-radius:4px; padding:5px 6px; font:inherit; }
+  button { cursor:pointer; margin-top:4px; } button:hover { border-color:var(--or); }
+  .row { display:flex; gap:6px; } .row button { flex:1; }
+  input[type=range] { width:100%; } .or input[type=range] { accent-color:var(--or); } .bl input[type=range] { accent-color:var(--bl); }
+  .val { float:right; color:var(--mut); font-variant-numeric:tabular-nums; }
+  .chk { display:flex; align-items:center; gap:6px; margin:6px 0; font-size:13px; } .chk input { margin:0; }
+  #view { position:absolute; left:290px; right:0; top:0; bottom:0; }
+  #hud { position:absolute; left:306px; top:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:9px 12px; max-width:470px; pointer-events:none; }
+  #hud b { color:var(--or); } #hud .m { color:var(--mut); font-size:12.5px; margin-top:3px; }
+  #pyr { position:absolute; right:12px; bottom:12px; background:rgba(20,23,27,.85); border:1px solid var(--line); border-radius:6px; padding:8px; }
+  #pyr .t { font-size:12px; color:var(--mut); margin-bottom:4px; }
+  .note { color:var(--mut); font-size:12px; margin-top:8px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="panel">
+  <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Sampling Lab</h1>
+  <div class="sub">Magnification, minification, mip-maps and anisotropic filtering</div>
+
+  <h2>Presets</h2>
+  <div class="row"><button data-p="alias">Aliasing</button><button data-p="mip">Mip-mapped</button></div>
+  <div class="row"><button data-p="aniso">Anisotropic</button><button data-p="mag">Magnification</button></div>
+
+  <h2>Texture (design)</h2>
+  <select id="tex"><option value="check">Checker</option><option value="stripes">Fine stripes</option><option value="brick">Bricks</option><option value="text">Text grid</option></select>
+  <div class="or">
+    <label>Texture size <span class="val" id="sizev"></span></label><input id="size" type="range" min="5" max="10" step="1" value="9">
+    <label>Repeats on the floor <span class="val" id="repv"></span></label><input id="rep" type="range" min="1" max="200" step="1" value="40">
+  </div>
+
+  <h2>Filtering (numerical)</h2>
+  <label>Magnification (texel bigger than pixel)</label>
+  <select id="mag"><option value="near">Nearest (Blender: Closest)</option><option value="lin">Linear (bilinear)</option></select>
+  <label>Minification (many texels per pixel)</label>
+  <select id="min">
+    <option value="near">Nearest, no mip-map</option>
+    <option value="lin">Linear, no mip-map</option>
+    <option value="nmn">Nearest texel, nearest mip level</option>
+    <option value="lmn">Bilinear, nearest mip level</option>
+    <option value="lml">Trilinear (bilinear + blend 2 levels)</option>
+  </select>
+  <div class="bl"><label>Anisotropy <span class="val" id="anv"></span></label><input id="an" type="range" min="0" max="4" step="1" value="0"></div>
+  <div class="chk"><input type="checkbox" id="tint"><span>colour each mip level</span></div>
+
+  <h2>Camera</h2>
+  <div class="bl">
+    <label>Height <span class="val" id="hv"></span></label><input id="h" type="range" min="0.2" max="8" step="0.1" value="1.2">
+    <label>Field of view <span class="val" id="fovv"></span></label><input id="fov" type="range" min="3" max="80" step="1" value="60">
+  </div>
+  <div class="chk"><input type="checkbox" id="move" checked><span>move forward (shimmering)</span></div>
+  <div class="note">Colour each mip level: level 0 is untinted, then red, orange, yellow, green, cyan, blue, violet… With a mip-mapped filter the colour shows which level the GPU picks: farther = more texels per pixel = smaller level. Anisotropic filtering keeps sharper (lower) levels at grazing angles by taking several samples along the footprint.</div>
+</div>
+<div id="view"></div>
+<div id="hud"><b id="hn"></b><div class="m" id="hm"></div></div>
+<div id="pyr"><div class="t">mip pyramid (each level = previous one averaged 2×2)</div><canvas id="pc" width="340" height="120"></canvas></div>
+
+<script type="module">
+import * as THREE from 'three';
+const view = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ antialias:false });     // no MSAA: we want to see texture aliasing only
+renderer.setPixelRatio(1);
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xc9d3de);
+scene.fog = null;
+const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 2000);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+const ANISO = [1, 2, 4, 8, 16].map(a => Math.min(a, maxAniso));
+
+const TINT = ['', '#e5484d', '#f08c00', '#f5d90a', '#46a758', '#12a594', '#3e63dd', '#8e4ec6', '#d6409f', '#ffffff', '#000000', '#888888'];
+function baseCanvas(kind, n) {
+  const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
+  if (kind === 'check') { const k = 8, s = n / k; for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) { g.fillStyle = (i + j) % 2 ? '#f2efe8' : '#23272d'; g.fillRect(i * s, j * s, s, s); } }
+  if (kind === 'stripes') { g.fillStyle = '#f2efe8'; g.fillRect(0, 0, n, n); g.fillStyle = '#23272d'; const k = 16, s = n / k;
+    for (let i = 0; i < k; i += 1) g.fillRect(i * s, 0, s / 2, n); }
+  if (kind === 'brick') { g.fillStyle = '#d4cdc2'; g.fillRect(0, 0, n, n); const bh = n / 8, bw = n / 4;
+    for (let r = 0; r < 8; r++) for (let q = -1; q < 5; q++) { const x = q * bw + (r % 2) * bw / 2; g.fillStyle = `hsl(${8 + (r * 7 + q * 13) % 10},50%,${34 + (r * 3 + q * 5) % 8}%)`;
+      g.fillRect(x + n / 128, r * bh + n / 128, bw - n / 64, bh - n / 64); } }
+  if (kind === 'text') { g.fillStyle = '#f2efe8'; g.fillRect(0, 0, n, n); g.fillStyle = '#23272d'; g.font = `bold ${n / 9}px Calibri, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.fillText('ABCDEFGHIJKLMNOP'[j * 4 + i], (i + 0.5) * n / 4, (j + 0.5) * n / 4);
+    g.strokeStyle = '#E87D0D'; g.lineWidth = n / 128; g.strokeRect(0, 0, n, n); }
+  return c;
+}
+function mipChain(base, tint) {
+  const levels = []; let cur = base, lvl = 0;
+  while (true) {
+    let out = cur;
+    if (tint && lvl > 0) { out = document.createElement('canvas'); out.width = out.height = cur.width; const g = out.getContext('2d');
+      g.drawImage(cur, 0, 0); g.globalAlpha = 0.6; g.fillStyle = TINT[Math.min(lvl, TINT.length - 1)]; g.fillRect(0, 0, out.width, out.height); }
+    levels.push(out);
+    if (cur.width === 1) break;
+    const nx = document.createElement('canvas'); nx.width = nx.height = cur.width / 2;
+    const g = nx.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'medium';
+    g.drawImage(cur, 0, 0, nx.width, nx.height);          // 2× reduction ≈ 2×2 box average
+    cur = nx; lvl++;
+  }
+  return levels;
+}
+const plane = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial());
+plane.rotation.x = -Math.PI / 2; scene.add(plane);
+let tex;
+function buildTexture() {
+  if (tex) tex.dispose();
+  const n = 2 ** S.size, base = baseCanvas(S.tex, n), chain = mipChain(base, S.tint);
+  tex = new THREE.Texture(chain[0]); tex.mipmaps = chain; tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace;
+  applyFilters(); plane.material.map = tex; plane.material.needsUpdate = true; tex.needsUpdate = true;
+  drawPyramid(chain);
+}
+function applyFilters() {
+  tex.magFilter = S.mag === 'near' ? THREE.NearestFilter : THREE.LinearFilter;
+  tex.minFilter = { near: THREE.NearestFilter, lin: THREE.LinearFilter, nmn: THREE.NearestMipmapNearestFilter,
+                    lmn: THREE.LinearMipmapNearestFilter, lml: THREE.LinearMipmapLinearFilter }[S.min];
+  tex.anisotropy = ANISO[S.an]; tex.repeat.set(S.rep * 2, S.rep * 2); tex.needsUpdate = true;
+}
+const pc = document.getElementById('pc'), pg = pc.getContext('2d');
+function drawPyramid(chain) {
+  pg.clearRect(0, 0, pc.width, pc.height); let x = 2; const H = 80;
+  pg.imageSmoothingEnabled = false;
+  chain.slice(0, 8).forEach((c, i) => { const s = Math.max(4, H / 2 ** i); pg.drawImage(c, x, 2, s, s);
+    pg.strokeStyle = '#3a414a'; pg.strokeRect(x + 0.5, 2.5, s, s);
+    pg.fillStyle = '#9aa3ad'; pg.font = '11px Calibri, Arial'; pg.fillText(String(i), x + 1, H + 15); x += s + 8; });
+  pg.fillStyle = '#9aa3ad'; pg.fillText(`${chain[0].width}² … 1²  (${chain.length} levels, +33 % memory)`, 2, H + 33);
+}
+const S = { tex: 'check', size: 9, rep: 40, mag: 'lin', min: 'near', an: 0, tint: false, h: 1.2, fov: 60, move: true };
+const DESC = {
+  near: ['Nearest, no mip-map', 'one texel per pixel, chosen at the pixel centre: far away the samples skip whole squares → moiré and shimmering.'],
+  lin: ['Linear, no mip-map', 'bilinear between 4 texels — still only a tiny neighbourhood of a huge footprint: aliasing remains.'],
+  nmn: ['Nearest mip level, nearest texel', 'the right level removes most aliasing, but you can see the jumps between levels and blocky texels.'],
+  lmn: ['Bilinear, nearest mip level', 'smooth inside each level; the borders between levels are visible as lines.'],
+  lml: ['Trilinear', 'bilinear in the two closest levels, blended by the fractional level: smooth, but blurry at grazing angles.'],
+};
+const $ = id => document.getElementById(id);
+function sync(rebuild) {
+  for (const k of ['tex', 'size', 'rep', 'mag', 'min', 'an', 'h', 'fov']) $(k).value = S[k];
+  $('tint').checked = S.tint; $('move').checked = S.move;
+  $('sizev').textContent = `${2 ** S.size} × ${2 ** S.size}`; $('repv').textContent = S.rep + '×'; $('anv').textContent = ANISO[S.an] + '×';
+  $('hv').textContent = S.h.toFixed(1) + ' m'; $('fovv').textContent = S.fov + '°';
+  camera.fov = S.fov; camera.updateProjectionMatrix();
+  if (rebuild || !tex) buildTexture(); else applyFilters();
+  $('hn').textContent = DESC[S.min][0] + (ANISO[S.an] > 1 ? ` + ${ANISO[S.an]}× anisotropic` : '') + ` · mag: ${S.mag === 'near' ? 'nearest' : 'bilinear'}`;
+  $('hm').textContent = DESC[S.min][1];
+}
+['tex', 'size', 'tint'].forEach(id => $(id).addEventListener(id === 'tint' ? 'change' : 'input', e => { S[id] = id === 'tex' ? e.target.value : id === 'tint' ? e.target.checked : +e.target.value; sync(true); }));
+['rep', 'an', 'h', 'fov'].forEach(id => $(id).addEventListener('input', e => { S[id] = +e.target.value; sync(false); }));
+['mag', 'min'].forEach(id => $(id).addEventListener('change', e => { S[id] = e.target.value; sync(false); }));
+$('move').onchange = e => S.move = e.target.checked;
+const PRE = {
+  alias: { tex: 'check', min: 'near', mag: 'lin', an: 0, tint: false, h: 1.2, fov: 60, rep: 40 },
+  mip:   { tex: 'check', min: 'lml', mag: 'lin', an: 0, tint: true, h: 1.2, fov: 60, rep: 40 },
+  aniso: { tex: 'text', min: 'lml', mag: 'lin', an: 4, tint: false, h: 0.6, fov: 60, rep: 30 },
+  mag:   { tex: 'text', min: 'lml', mag: 'near', an: 0, tint: false, h: 0.25, fov: 6, rep: 2, size: 5 },
+};
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { S.size = 9; Object.assign(S, PRE[b.dataset.p]); z = 0; sync(true); });
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize(); sync(true);
+let z = 0; const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta(); if (S.move) z -= dt * 1.5; if (z < -150) z = 0;
+  camera.position.set(0, S.h, 100 + z); camera.lookAt(0, S.fov < 15 ? 0 : S.h * 0.55, 100 + z - 10);
+  renderer.render(scene, camera);
+});
+window.__lab = { S, sync };
+</script>
+</body>
+</html>

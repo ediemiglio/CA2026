@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crowd Lab</title>
+<meta name="claude:search" content="An agent-based crowd lab seen from above: Reynolds boids with separation, alignment and cohesion, and pedestrians in a corridor, a crossing or a bottleneck using social force or velocity obstacles.">
+<style>
+  :root { --bg:#22262b; --panel:#2e343b; --panel2:#373e46; --text:#e9ecef; --muted:#9aa3ad; --accent:#e87d0d; --blue:#4aa3df; --green:#7cc36a; --red:#e2525c; --line:#454d57; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family: Calibri, "Segoe UI", system-ui, sans-serif; }
+  #app { display:grid; grid-template-columns: 340px 1fr; height:100vh; }
+  aside { overflow-y:auto; padding:12px 14px 20px; background:var(--panel); }
+  h1 { font-size:20px; margin:0 0 2px; } .sub { color:var(--muted); font-size:13px; margin-bottom:6px; }
+  h2 { font-size:12.5px; text-transform:uppercase; letter-spacing:.08em; margin:14px 0 6px; color:var(--accent); }
+  .row { display:grid; grid-template-columns: 118px 1fr 48px; gap:6px; align-items:center; font-size:13px; margin:3px 0; }
+  .row input[type=range] { width:100%; accent-color:var(--accent); }
+  .row .v { text-align:right; font-family:Consolas, monospace; font-size:12px; }
+  .row.sep input { accent-color:#e2525c; } .row.ali input { accent-color:#4aa3df; } .row.coh input { accent-color:#7cc36a; }
+  .seg { display:flex; gap:4px; flex-wrap:wrap; } .seg button { flex:1; text-align:center; }
+  button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); } button.on { background:var(--accent); color:#1b1b1b; border-color:var(--accent); }
+  label.ck { font-size:13px; display:inline-flex; gap:5px; align-items:center; margin-right:10px; cursor:pointer; }
+  .card { background:var(--panel2); border-radius:8px; padding:9px 11px; font-size:12.5px; line-height:1.45; margin-top:8px; }
+  .card b { color:var(--accent); }
+  .pane { display:none; } .pane.on { display:block; }
+  #stage { position:relative; overflow:hidden; min-width:0; min-height:0; }
+  #stage > canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:absolute; left:12px; top:10px; font-size:13px; line-height:1.5; background:rgba(20,22,26,.75); padding:8px 11px; border-radius:8px; pointer-events:none; }
+  #hud .k { color:var(--muted); }
+  #hint { position:absolute; left:12px; bottom:10px; font-size:12px; color:var(--muted); pointer-events:none; }
+  .legend span { display:inline-block; width:12px; height:3px; margin:0 4px 2px 8px; vertical-align:middle; }
+  @media (max-width: 900px) { #app { grid-template-columns:1fr; grid-template-rows: 60vh auto; height:auto; } #stage { order:-1; height:60vh; } aside { overflow:visible; } }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <a href="index.html" style="display:inline-block;color:#9aa3ad;font-size:13px;text-decoration:none;margin-bottom:6px">← Home</a><br><h1>Crowd Lab</h1>
+    <div class="sub">Agent-based models: every agent decides its own velocity from local rules. Global behaviour <i>emerges</i>.</div>
+    <div class="seg" id="modeSeg"><button data-m="boids" class="on">Flock (boids)</button><button data-m="ped">Pedestrians</button></div>
+
+    <div class="pane on" id="pane-boids">
+      <h2>Reynolds' three rules (weights)</h2>
+      <div id="boidRows"></div>
+      <h2>Perception &amp; limits</h2>
+      <div id="boidRows2"></div>
+      <div style="margin-top:6px"><label class="ck"><input type="checkbox" id="obst" checked>obstacles</label><label class="ck"><input type="checkbox" id="pred" checked>mouse = predator</label></div>
+      <div style="margin-top:6px"><label class="ck"><input type="checkbox" id="showSel" checked>show one boid's view</label></div>
+      <div class="legend" style="font-size:12px;color:var(--muted)">steering:<span style="background:#e2525c"></span>separation<span style="background:#4aa3df"></span>alignment<span style="background:#7cc36a"></span>cohesion</div>
+      <div class="card"><b>Boids</b> (Reynolds, 1987). Each boid only sees neighbours within a radius: <b>separation</b> (do not crowd), <b>alignment</b> (match heading), <b>cohesion</b> (stay with the group). Set one weight to 0 and watch the flock change. Blender: Particle ▸ Physics ▸ Boids, rules <i>Separate</i> and <i>Flock</i>.</div>
+    </div>
+
+    <div class="pane" id="pane-ped">
+      <h2>Scenario</h2>
+      <div class="seg" id="scenSeg"><button data-s="corridor" class="on">Corridor<br><small>two-way flow</small></button><button data-s="cross">Crossing<br><small>90° flows</small></button><button data-s="door">Bottleneck<br><small>one exit</small></button></div>
+      <h2>Avoidance model</h2>
+      <div class="seg" id="modelSeg"><button data-k="none">None<br><small>goal only</small></button><button data-k="sf" class="on">Social force<br><small>Helbing 1995</small></button><button data-k="rvo">Velocity obst.<br><small>RVO 2008</small></button></div>
+      <div id="pedRows"></div>
+      <div style="margin-top:6px"><label class="ck"><input type="checkbox" id="showVO" checked>show agent 0's velocity samples (RVO)</label></div>
+      <div class="card" id="pedExplain"></div>
+    </div>
+    <div style="margin-top:12px" class="seg"><button id="reset">↺ Reset</button><button id="pause">❚❚ Pause</button></div>
+  </aside>
+  <main id="stage"><div id="hud"></div><div id="hint">Computer Animation — Lecture 5</div></main>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+// ------------------------------------------------------------------ renderer (top-down, orthographic)
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); stage.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2b2f35);
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+let W = 40, H = 24;   // world size (metres for pedestrians, arbitrary for boids)
+let _rs = '';
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(devicePixelRatio, 2); if (!w || !h) return; const key = w + 'x' + h + '@' + dpr; if (key !== _rs) { _rs = key; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
+  const a = w / h, s = Math.max(W / a, H) / 2 * 1.04;
+  camera.left = -s * a; camera.right = s * a; camera.top = s; camera.bottom = -s; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+window.addEventListener('resize', resize);
+
+const MAXA = 600;
+const triGeo = new THREE.BufferGeometry();
+triGeo.setAttribute('position', new THREE.Float32BufferAttribute([0.6, 0, 0, -0.4, 0.32, 0, -0.4, -0.32, 0], 3));
+const discGeo = new THREE.CircleGeometry(1, 20);
+const instMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+let inst = null;
+const dbg = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
+dbg.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 4000), 3));
+dbg.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(6 * 4000), 3));
+dbg.renderOrder = 5; scene.add(dbg);
+const pts = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 4, vertexColors: true, sizeAttenuation: false }));
+pts.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 400), 3));
+pts.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * 400), 3));
+pts.renderOrder = 6; scene.add(pts);
+const statics = new THREE.Group(); scene.add(statics);
+
+let L = { n: 0 }, dl = 0;
+function line(x1, y1, x2, y2, c) { if (dl >= 4000) return; const p = dbg.geometry.attributes.position.array, q = dbg.geometry.attributes.color.array; p.set([x1, y1, 0.1, x2, y2, 0.1], dl * 6); q.set([...c, ...c], dl * 6); dl++; }
+function circle(x, y, r, c, seg = 32) { for (let k = 0; k < seg; k++) { const a = k / seg * 2 * Math.PI, b = (k + 1) / seg * 2 * Math.PI; line(x + r * Math.cos(a), y + r * Math.sin(a), x + r * Math.cos(b), y + r * Math.sin(b), c); } }
+
+// ------------------------------------------------------------------ parameters
+const B = { sep: 1.5, ali: 1.0, coh: 1.0, radius: 3.0, sepR: 1.2, vmax: 6.0, fmax: 8.0, n: 300 };
+const PD = { n: 160, v0: 1.3, A: 2.0, Bs: 0.3, tau: 0.5, horizon: 3.0 };
+const rows = {};
+function makeRows(list, obj, parent) {
+  for (const [key, label, min, max, step, cls] of list) {
+    const el = document.createElement('div'); el.className = 'row ' + (cls || '');
+    el.innerHTML = `<span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" value="${obj[key]}"><span class="v">${obj[key]}</span>`;
+    const inp = el.querySelector('input'), out = el.querySelector('.v');
+    inp.oninput = () => { obj[key] = +inp.value; out.textContent = (+inp.value).toFixed(step < 1 ? (step < 0.1 ? 2 : 1) : 0); if (key === 'n') reset(); };
+    out.textContent = (+obj[key]).toFixed(step < 1 ? (step < 0.1 ? 2 : 1) : 0);
+    document.getElementById(parent).appendChild(el); rows[key] = inp;
+  }
+}
+makeRows([['sep', 'Separation', 0, 4, 0.05, 'sep'], ['ali', 'Alignment', 0, 4, 0.05, 'ali'], ['coh', 'Cohesion', 0, 4, 0.05, 'coh']], B, 'boidRows');
+makeRows([['radius', 'Neighbour radius', 0.5, 8, 0.1], ['sepR', 'Personal space', 0.2, 4, 0.1], ['vmax', 'Max speed', 1, 15, 0.1], ['fmax', 'Max steering', 0.5, 30, 0.5], ['n', 'Number of boids', 20, 600, 10]], B, 'boidRows2');
+makeRows([['n', 'Pedestrians', 20, 400, 10], ['v0', 'Desired speed', 0.4, 2.5, 0.05], ['A', 'SF: strength A', 0, 8, 0.1], ['Bs', 'SF: range B', 0.05, 1.2, 0.01], ['tau', 'Relaxation τ', 0.1, 2, 0.05], ['horizon', 'RVO: time horizon', 0.5, 8, 0.1]], PD, 'pedRows');
+
+let mode = 'boids', scen = 'corridor', model = 'sf', paused = false;
+const ag = { x: [], y: [], vx: [], vy: [], gx: [], gy: [], grp: [], r: [] };
+let walls = [], obstacles = [], mouse = { x: 1e9, y: 1e9 }, arrivals = 0, overlaps = 0, tAcc = 0, sampleViz = [];
+
+// ------------------------------------------------------------------ world setup
+function clearStatics() { while (statics.children.length) statics.remove(statics.children[0]); }
+function addRect(x, y, w, h, col) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: col })); m.position.set(x, y, -0.5); statics.add(m); }
+function addDisc(x, y, r, col) { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40), new THREE.MeshBasicMaterial({ color: col })); m.position.set(x, y, -0.4); statics.add(m); }
+
+function spawnPed(i, first) {
+  const g = ag.grp[i];
+  if (scen === 'corridor') {
+    const sx = g === 0 ? -W / 2 + 1 + Math.random() * (first ? 14 : 2) : W / 2 - 1 - Math.random() * (first ? 14 : 2);
+    ag.x[i] = sx; ag.y[i] = (Math.random() - 0.5) * (H - 2); ag.gx[i] = g === 0 ? W / 2 + 2 : -W / 2 - 2; ag.gy[i] = ag.y[i];
+  } else if (scen === 'cross') {
+    if (g === 0) { ag.x[i] = -W / 2 + 1 + Math.random() * (first ? 10 : 2); ag.y[i] = (Math.random() - 0.5) * 7; ag.gx[i] = W / 2 + 2; ag.gy[i] = ag.y[i]; }
+    else { ag.y[i] = -H / 2 + 1 + Math.random() * (first ? 6 : 1.5); ag.x[i] = (Math.random() - 0.5) * 7; ag.gy[i] = H / 2 + 2; ag.gx[i] = ag.x[i]; }
+  } else {
+    ag.x[i] = -W / 2 + 1 + Math.random() * (first ? 16 : 3); ag.y[i] = (Math.random() - 0.5) * (H - 2); ag.gx[i] = W / 2 + 2; ag.gy[i] = 0;
+  }
+  ag.vx[i] = 0; ag.vy[i] = 0;
+}
+function reset() {
+  clearStatics(); walls = []; obstacles = []; arrivals = 0; overlaps = 0; tAcc = 0;
+  for (const k in ag) ag[k] = [];
+  if (inst) { scene.remove(inst); inst.dispose?.(); }
+  if (mode === 'boids') {
+    W = 48; H = 28;
+    const n = B.n;
+    for (let i = 0; i < n; i++) { ag.x.push((Math.random() - 0.5) * W); ag.y.push((Math.random() - 0.5) * H); const a = Math.random() * 6.28; ag.vx.push(Math.cos(a) * 3); ag.vy.push(Math.sin(a) * 3); ag.grp.push(0); ag.r.push(0.5); }
+    if (document.getElementById('obst').checked) { obstacles = [[-10, 4, 2.5], [8, -5, 3], [14, 7, 1.8]]; obstacles.forEach(o => addDisc(o[0], o[1], o[2], 0x4a515b)); }
+    inst = new THREE.InstancedMesh(triGeo, instMat, MAXA);
+  } else {
+    const n = PD.n;
+    if (scen === 'corridor') { W = 40; H = 8; walls = [[-W / 2 - 4, H / 2, W / 2 + 4, H / 2], [-W / 2 - 4, -H / 2, W / 2 + 4, -H / 2]]; addRect(0, 0, W + 8, H, 0x30353c); }
+    if (scen === 'cross') { W = 32; H = 32; const c = 4;
+      walls = [[-W/2-4, c, -c, c], [c, c, W/2+4, c], [-W/2-4, -c, -c, -c], [c, -c, W/2+4, -c], [-c, c, -c, H/2+4], [c, c, c, H/2+4], [-c, -c, -c, -H/2-4], [c, -c, c, -H/2-4]];
+      addRect(0, 0, W + 8, 2 * c, 0x30353c); addRect(0, 0, 2 * c, H + 8, 0x30353c); }
+    if (scen === 'door') { W = 36; H = 16; const d = 1.0;
+      walls = [[-W/2-4, H/2, W/2+4, H/2], [-W/2-4, -H/2, W/2+4, -H/2], [6, H/2, 6, d], [6, -d, 6, -H/2]]; addRect(0, 0, W + 8, H, 0x30353c); }
+    for (let i = 0; i < n; i++) { ag.grp.push(scen === 'door' ? 0 : i % 2); ag.r.push(0.22 + Math.random() * 0.06); ag.x.push(0); ag.y.push(0); ag.vx.push(0); ag.vy.push(0); ag.gx.push(0); ag.gy.push(0); spawnPed(i, true); }
+    walls.forEach(w => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(w[0], w[1], 0), new THREE.Vector3(w[2], w[3], 0)]); statics.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x9aa3ad }))); });
+    inst = new THREE.InstancedMesh(discGeo, instMat, MAXA);
+  }
+  inst.count = ag.x.length; inst.renderOrder = 2; scene.add(inst);
+  const col = new THREE.Color();
+  for (let i = 0; i < ag.x.length; i++) inst.setColorAt(i, col.set(mode === 'boids' ? 0xf0c050 : ag.grp[i] === 0 ? 0x4aa3df : 0xe87d0d));
+  inst.instanceColor.needsUpdate = true;
+  resize();
+}
+
+// ------------------------------------------------------------------ spatial hash (neighbour search: O(n) instead of O(n²))
+let cell = 3, grid = new Map();
+function buildGrid(c) {
+  cell = c; grid.clear();
+  for (let i = 0; i < ag.x.length; i++) { const k = Math.floor(ag.x[i] / cell) + ',' + Math.floor(ag.y[i] / cell); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i); }
+}
+function neighbours(i, r, out) {
+  out.length = 0; const cx = Math.floor(ag.x[i] / cell), cy = Math.floor(ag.y[i] / cell), m = Math.ceil(r / cell);
+  for (let dx = -m; dx <= m; dx++) for (let dy = -m; dy <= m; dy++) { const a = grid.get((cx + dx) + ',' + (cy + dy)); if (a) for (const j of a) if (j !== i) { const ex = ag.x[j] - ag.x[i], ey = ag.y[j] - ag.y[i]; if (ex * ex + ey * ey < r * r) out.push(j); } }
+  return out;
+}
+const NB = [];
+
+// ------------------------------------------------------------------ boids
+function stepBoids(dt) {
+  buildGrid(Math.max(1, B.radius));
+  const n = ag.x.length, ax = new Float32Array(n), ay = new Float32Array(n);
+  dl = 0;
+  for (let i = 0; i < n; i++) {
+    neighbours(i, B.radius, NB);
+    let sx = 0, sy = 0, axl = 0, ayl = 0, cx = 0, cy = 0, cnt = 0;
+    for (const j of NB) {
+      const dx = ag.x[i] - ag.x[j], dy = ag.y[i] - ag.y[j], d = Math.hypot(dx, dy) || 1e-6;
+      if (d < B.sepR) { sx += dx / d / d; sy += dy / d / d; }
+      axl += ag.vx[j]; ayl += ag.vy[j]; cx += ag.x[j]; cy += ag.y[j]; cnt++;
+    }
+    let fsx = 0, fsy = 0, fax = 0, fay = 0, fcx = 0, fcy = 0;
+    const steer = (tx, ty) => { const m = Math.hypot(tx, ty); if (m < 1e-6) return [0, 0]; const dx = tx / m * B.vmax - ag.vx[i], dy = ty / m * B.vmax - ag.vy[i]; return [dx, dy]; };
+    if (cnt) {
+      [fsx, fsy] = steer(sx, sy); if (sx === 0 && sy === 0) { fsx = fsy = 0; }
+      [fax, fay] = steer(axl / cnt, ayl / cnt);
+      [fcx, fcy] = steer(cx / cnt - ag.x[i], cy / cnt - ag.y[i]);
+    }
+    let fx = B.sep * fsx + B.ali * fax + B.coh * fcx, fy = B.sep * fsy + B.ali * fay + B.coh * fcy;
+    // obstacles & predator: strong repulsion
+    for (const o of obstacles) { const dx = ag.x[i] - o[0], dy = ag.y[i] - o[1], d = Math.hypot(dx, dy); if (d < o[2] + 2.5) { const s = 30 * (o[2] + 2.5 - d) / 2.5; fx += dx / d * s; fy += dy / d * s; } }
+    if (document.getElementById('pred').checked) { const dx = ag.x[i] - mouse.x, dy = ag.y[i] - mouse.y, d = Math.hypot(dx, dy); if (d < 7) { const s = 60 * (7 - d) / 7; fx += dx / d * s; fy += dy / d * s; } }
+    const fm = Math.hypot(fx, fy), lim = B.fmax * (1 + (document.getElementById('pred').checked && Math.hypot(ag.x[i] - mouse.x, ag.y[i] - mouse.y) < 7 ? 3 : 0));
+    if (fm > lim) { fx *= lim / fm; fy *= lim / fm; }
+    ax[i] = fx; ay[i] = fy;
+    if (i === 0 && document.getElementById('showSel').checked) {
+      circle(ag.x[0], ag.y[0], B.radius, [0.6, 0.65, 0.7]); circle(ag.x[0], ag.y[0], B.sepR, [0.89, 0.32, 0.36], 24);
+      for (const j of NB) line(ag.x[0], ag.y[0], ag.x[j], ag.y[j], [0.42, 0.45, 0.5]);
+      const s = 0.35;
+      line(ag.x[0], ag.y[0], ag.x[0] + B.sep * fsx * s, ag.y[0] + B.sep * fsy * s, [0.89, 0.32, 0.36]);
+      line(ag.x[0], ag.y[0], ag.x[0] + B.ali * fax * s, ag.y[0] + B.ali * fay * s, [0.29, 0.64, 0.87]);
+      line(ag.x[0], ag.y[0], ag.x[0] + B.coh * fcx * s, ag.y[0] + B.coh * fcy * s, [0.49, 0.76, 0.42]);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    ag.vx[i] += ax[i] * dt; ag.vy[i] += ay[i] * dt;
+    const v = Math.hypot(ag.vx[i], ag.vy[i]), vmin = B.vmax * 0.3;
+    if (v > B.vmax) { ag.vx[i] *= B.vmax / v; ag.vy[i] *= B.vmax / v; } else if (v < vmin && v > 0) { ag.vx[i] *= vmin / v; ag.vy[i] *= vmin / v; }
+    ag.x[i] += ag.vx[i] * dt; ag.y[i] += ag.vy[i] * dt;
+    if (ag.x[i] > W / 2) ag.x[i] -= W; if (ag.x[i] < -W / 2) ag.x[i] += W;   // torus world
+    if (ag.y[i] > H / 2) ag.y[i] -= H; if (ag.y[i] < -H / 2) ag.y[i] += H;
+  }
+}
+
+// ------------------------------------------------------------------ pedestrians
+function closestOnSeg(px, py, w) { const ex = w[2] - w[0], ey = w[3] - w[1], t = Math.max(0, Math.min(1, ((px - w[0]) * ex + (py - w[1]) * ey) / (ex * ex + ey * ey))); return [w[0] + t * ex, w[1] + t * ey]; }
+function prefVel(i) {
+  let tx = ag.gx[i], ty = ag.gy[i];
+  if (scen === 'door' && ag.x[i] < 6) { tx = 6.5; ty = Math.max(-0.6, Math.min(0.6, ag.y[i])); }    // aim at the door first
+  const dx = tx - ag.x[i], dy = ty - ag.y[i], d = Math.hypot(dx, dy) || 1;
+  return [dx / d * PD.v0, dy / d * PD.v0];
+}
+function timeToCollision(px, py, vx, vy, R) {   // smallest t>0 with |p + v t| < R
+  const a = vx * vx + vy * vy, b = 2 * (px * vx + py * vy), c = px * px + py * py - R * R;
+  if (c < 0) return 0;
+  const disc = b * b - 4 * a * c; if (disc < 0 || a < 1e-9) return Infinity;
+  const t = (-b - Math.sqrt(disc)) / (2 * a); return t > 0 ? t : Infinity;
+}
+function stepPed(dt) {
+  const n = ag.x.length; buildGrid(2.5);
+  const nvx = new Float32Array(n), nvy = new Float32Array(n);
+  sampleViz = [];
+  for (let i = 0; i < n; i++) {
+    const [pvx, pvy] = prefVel(i);
+    if (model === 'rvo') {
+      neighbours(i, PD.v0 * PD.horizon + 1, NB);
+      let best = Infinity, bx = pvx, by = pvy;
+      const S = 60;
+      for (let s = 0; s <= S; s++) {
+        let cx, cy;
+        if (s === 0) { cx = pvx; cy = pvy; } else { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * PD.v0 * 1.25; cx = Math.cos(a) * r; cy = Math.sin(a) * r; }
+        let tc = Infinity;
+        for (const j of NB) {
+          // reciprocal: test (2 v_cand − v_i) against v_j  → each agent takes half of the avoidance
+          const rvx = 2 * cx - ag.vx[i] - ag.vx[j], rvy = 2 * cy - ag.vy[i] - ag.vy[j];
+          tc = Math.min(tc, timeToCollision(ag.x[i] - ag.x[j], ag.y[i] - ag.y[j], -rvx, -rvy, ag.r[i] + ag.r[j] + 0.05));
+        }
+        for (const w of walls) { const [qx, qy] = closestOnSeg(ag.x[i], ag.y[i], w); tc = Math.min(tc, timeToCollision(ag.x[i] - qx, ag.y[i] - qy, -cx, -cy, ag.r[i] + 0.05)); }
+        const pen = 1.5 / Math.max(tc, 1e-3) * (tc < PD.horizon ? 1 : 0.1) + Math.hypot(cx - pvx, cy - pvy);
+        if (i === 0 && document.getElementById('showVO').checked) sampleViz.push([cx, cy, pen]);
+        if (pen < best) { best = pen; bx = cx; by = cy; }
+      }
+      nvx[i] = bx; nvy[i] = by;
+    } else {
+      let fx = (pvx - ag.vx[i]) / PD.tau, fy = (pvy - ag.vy[i]) / PD.tau;
+      if (model === 'sf') {
+        neighbours(i, 3, NB);
+        for (const j of NB) {
+          const dx = ag.x[i] - ag.x[j], dy = ag.y[i] - ag.y[j], d = Math.hypot(dx, dy) || 1e-6, nx = dx / d, ny = dy / d;
+          // anisotropy: people react more to what is in front of them
+          const vi = Math.hypot(ag.vx[i], ag.vy[i]) || 1e-6, cosphi = -(nx * ag.vx[i] + ny * ag.vy[i]) / vi, lam = 0.3 + 0.7 * (1 + cosphi) / 2;
+          const f = PD.A * Math.exp((ag.r[i] + ag.r[j] - d) / PD.Bs) * lam;
+          fx += f * nx; fy += f * ny;
+        }
+        for (const w of walls) { const [qx, qy] = closestOnSeg(ag.x[i], ag.y[i], w); const dx = ag.x[i] - qx, dy = ag.y[i] - qy, d = Math.hypot(dx, dy) || 1e-6; const f = PD.A * 2 * Math.exp((ag.r[i] - d) / PD.Bs); fx += f * dx / d; fy += f * dy / d; }
+      }
+      nvx[i] = ag.vx[i] + fx * dt; nvy[i] = ag.vy[i] + fy * dt;
+      const v = Math.hypot(nvx[i], nvy[i]), vm = PD.v0 * 1.3; if (v > vm) { nvx[i] *= vm / v; nvy[i] *= vm / v; }
+    }
+  }
+  let ov = 0;
+  for (let i = 0; i < n; i++) {
+    ag.vx[i] = nvx[i]; ag.vy[i] = nvy[i];
+    ag.x[i] += ag.vx[i] * dt; ag.y[i] += ag.vy[i] * dt;
+    // hard constraint: walls are solid for every model (agents are pushed back inside)
+    for (const w of walls) { const [qx, qy] = closestOnSeg(ag.x[i], ag.y[i], w); const dx = ag.x[i] - qx, dy = ag.y[i] - qy, d = Math.hypot(dx, dy); if (d < ag.r[i]) { const k = (ag.r[i] - d) / (d || 1e-6); ag.x[i] += dx * k; ag.y[i] += dy * k; } }
+    const done = scen === 'cross' && ag.grp[i] === 1 ? ag.y[i] > H / 2 + 1 : ag.gx[i] > 0 ? ag.x[i] > W / 2 + 1 : ag.x[i] < -W / 2 - 1;
+    if (done) { arrivals++; spawnPed(i, false); }
+  }
+  buildGrid(1.0);
+  for (let i = 0; i < n; i++) { neighbours(i, 0.6, NB); for (const j of NB) if (j > i && Math.hypot(ag.x[i] - ag.x[j], ag.y[i] - ag.y[j]) < (ag.r[i] + ag.r[j]) * 0.8) ov++; }
+  overlaps = overlaps * 0.95 + ov * 0.05;
+}
+
+// ------------------------------------------------------------------ UI
+function setSeg(id, attr, val) { document.querySelectorAll('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset[attr] === val)); }
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => { mode = b.dataset.m; setSeg('modeSeg', 'm', mode); document.getElementById('pane-boids').classList.toggle('on', mode === 'boids'); document.getElementById('pane-ped').classList.toggle('on', mode === 'ped'); reset(); });
+document.querySelectorAll('#scenSeg button').forEach(b => b.onclick = () => { scen = b.dataset.s; setSeg('scenSeg', 's', scen); reset(); });
+document.querySelectorAll('#modelSeg button').forEach(b => b.onclick = () => { model = b.dataset.k; setSeg('modelSeg', 'k', model); explainPed(); });
+document.getElementById('obst').onchange = reset;
+document.getElementById('reset').onclick = reset;
+document.getElementById('pause').onclick = (e) => { paused = !paused; e.target.textContent = paused ? '▶ Play' : '❚❚ Pause'; };
+renderer.domElement.addEventListener('pointermove', (e) => { const r = renderer.domElement.getBoundingClientRect(); const v = new THREE.Vector3(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, 0).unproject(camera); mouse.x = v.x; mouse.y = v.y; });
+renderer.domElement.addEventListener('pointerleave', () => { mouse.x = mouse.y = 1e9; });
+function explainPed() {
+  const T = {
+    none: '<b>Goal only.</b> Everybody walks straight to the goal at the desired speed. No avoidance at all: agents overlap (see the counter). This is the baseline.',
+    sf: '<b>Social force</b> (Helbing & Molnár, 1995). Newton for pedestrians: a driving force towards the desired velocity (relaxation time τ) plus exponential repulsion from people and walls, A·e<sup>(r−d)/B</sup>, stronger in front. Reactive and cheap; reproduces <b>lane formation</b> and clogging at doors, but agents can still oscillate and overlap when dense.',
+    rvo: '<b>Reciprocal velocity obstacles</b> (van den Berg et al., 2008). Each agent samples candidate velocities and rejects those that lead to a collision within the time horizon, assuming the other agent does <b>half</b> of the avoidance. Anticipates collisions instead of reacting to them: smoother, fewer overlaps, more expensive. ORCA (2011) solves the same problem exactly with linear programming.',
+  };
+  document.getElementById('pedExplain').innerHTML = T[model];
+}
+explainPed();
+
+// ------------------------------------------------------------------ loop
+const hud = document.getElementById('hud');
+const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), zAxis = new THREE.Vector3(0, 0, 1);
+let simMs = 0, frames = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = 1 / 60;
+  dl = 0;
+  if (!paused) {
+    const t0 = performance.now();
+    if (mode === 'boids') stepBoids(dt); else { stepPed(dt / 2); stepPed(dt / 2); }
+    simMs = simMs * 0.9 + (performance.now() - t0) * 0.1; tAcc += dt;
+  }
+  if (mode === 'ped' && model === 'rvo' && sampleViz.length) {
+    const p = pts.geometry.attributes.position.array, c = pts.geometry.attributes.color.array; const s = 1.2;
+    sampleViz.forEach(([vx, vy, pen], k) => { p.set([ag.x[0] + vx * s, ag.y[0] + vy * s, 0.2], k * 3); const t = Math.min(1, pen / 3); c.set([0.3 + 0.6 * t, 0.85 - 0.6 * t, 0.4 - 0.2 * t], k * 3); });
+    pts.geometry.setDrawRange(0, sampleViz.length); pts.geometry.attributes.position.needsUpdate = true; pts.geometry.attributes.color.needsUpdate = true; pts.visible = true;
+    circle(ag.x[0], ag.y[0], 0.45, [1, 1, 1], 20);
+  } else pts.visible = false;
+  if (mode === 'ped') for (let i = 0; i < Math.min(ag.x.length, 400); i++) line(ag.x[i], ag.y[i], ag.x[i] + ag.vx[i] * 0.4, ag.y[i] + ag.vy[i] * 0.4, [0.85, 0.87, 0.9]);
+  dbg.geometry.setDrawRange(0, dl * 2); dbg.geometry.attributes.position.needsUpdate = true; dbg.geometry.attributes.color.needsUpdate = true;
+  for (let i = 0; i < ag.x.length; i++) {
+    pos.set(ag.x[i], ag.y[i], 0);
+    if (mode === 'boids') { q.setFromAxisAngle(zAxis, Math.atan2(ag.vy[i], ag.vx[i])); sc.set(0.9, 0.9, 1); }
+    else { q.identity(); sc.set(ag.r[i], ag.r[i], 1); }
+    mtx.compose(pos, q, sc); inst.setMatrixAt(i, mtx);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (mode === 'boids') {
+    hud.innerHTML = `<span class="k">boids</span> ${ag.x.length} · <span class="k">neighbours of boid 0</span> ${NB.length}<br><span class="k">neighbour search</span> spatial hash (cell = radius)<br><span class="k">sim</span> ${simMs.toFixed(1)} ms/frame`;
+  } else {
+    let vs = 0; for (let i = 0; i < ag.x.length; i++) vs += Math.hypot(ag.vx[i], ag.vy[i]);
+    hud.innerHTML = `<span class="k">model</span> ${({ none: 'goal only', sf: 'social force', rvo: 'reciprocal velocity obstacles' })[model]}<br>` +
+      `<span class="k">mean speed</span> ${(vs / ag.x.length).toFixed(2)} m/s (desired ${PD.v0.toFixed(2)})<br>` +
+      `<span class="k">overlapping pairs</span> ${overlaps.toFixed(1)}<br>` +
+      `<span class="k">throughput</span> ${(arrivals / Math.max(tAcc, 1) * 60).toFixed(0)} people/min<br><span class="k">sim</span> ${simMs.toFixed(1)} ms/frame`;
+  }
+  renderer.render(scene, camera);
+}
+reset();
+requestAnimationFrame(frame);
+window.__ready = true;
+window.__api = { setMode: (m) => document.querySelector(`#modeSeg button[data-m=${m}]`).click(), B, PD };
+</script>
+</body>
+</html>
