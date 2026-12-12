@@ -36,6 +36,10 @@
     #app { grid-template-columns: 1fr; grid-template-rows: 55vh auto auto; height:auto; }
     #stage { order:-1; height:55vh; } aside { overflow:visible; }
   }
+
+  #stage { overflow:hidden; min-width:0; }
+  #stage > canvas { position:absolute; inset:0; width:100%; height:100%; display:block; z-index:0; }
+  #stage > :not(canvas) { z-index:1; }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -139,6 +143,7 @@ function makeViewer(container) {
   const fill = new THREE.DirectionalLight(0xffe2cc, 0.6); fill.position.set(-2.5, -0.5, 3); scene.add(fill);
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h) return;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(container); resize();
